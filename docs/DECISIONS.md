@@ -383,3 +383,24 @@
   with E.10's corrected script. Stage E.11 drafts the v2 design and
   builds its pipeline on synthetic data, with no market data, purchase
   or training, as one long build session.
+- 2026-10-03 (user, planning chat): V22. [personal goal removed],
+  after the quant-integration research report. The report puts a
+  realistic net Sharpe at 0.8 to 1.8, [personal goal removed] across
+  5 x 150K XFAs. [personal goal removed]
+  [personal goal removed]
+  [personal goal removed]
+  [personal goal removed] Data: more history, not
+  finer data (no tick or order-book purchases; holds run 60 minutes or
+  longer). The first purchase spends only the funds already in the two
+  Databento accounts (acct-1 about $[balance] usable, acct-2 $[balance] after the cap
+  raise to about $249.67): the v2 freeze session quotes a priority subset
+  of the 2019-2024 one-minute history (most liquid products, lowest cost
+  relative to volatility) that fits that budget. Gate 0, the pre-cost
+  component audit, runs on that subset first. The rest of the 28 products
+  and a free quote for full-size contracts back to 2010 come later, and
+  only if Gate 0 finds a gross edge. The report's findings go into the v2
+  freeze (Gate 0, ridge primary with shallow LightGBM as challenger,
+  nested CPCV with embargo, PBO, DSR at the full trial count, t >= 3,
+  holds of 60 minutes or more at 1 to 3 decision times, cost gate
+  k in {1.5, 2, 3}, drawdown-distance sizing, payout-mechanics
+  simulation, kill switches, and the Live Funded Account API ban).

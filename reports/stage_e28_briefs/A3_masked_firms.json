@@ -1,0 +1,1168 @@
+{
+ "_about": "[quote removed: 45 words]",
+ "_class_context": {
+  "globex_hours_by_class": {
+   "crude_oil": "Sunday-Friday from 18:00 ET, nearly 24 hours, 60-minute daily break (17:00-18:00 ET)",
+   "natural_gas": "Sun-Fri 17:00-16:00 CT, 60-minute daily halt from 16:00 CT (Sun-Fri 15:00-14:00 America/Vancouver)",
+   "metals": "Sun-Fri 17:00-16:00 CT, 60-minute break 16:00-17:00 CT",
+   "fx": "Sun-Fri 17:00-16:00 CT, 60-minute daily break from 16:00 CT",
+   "crypto": "[quote removed: 21 words]",
+   "equity_index": "[quote removed: 17 words]",
+   "rates": "Sunday 5:00 p.m. - Friday 4:00 p.m. CT, daily maintenance 4:00-5:00 p.m. CT",
+   "grains": "Sun-Fri 19:00-07:45 CT and Mon-Fri 08:30-13:20 CT (17:00-05:45 and 06:30-11:20 America/Vancouver)"
+  },
+  "class_specific_scheduled_events": {
+   "crude_oil": "weekly inventory report (1 per week, inside the main session) central to the class",
+   "natural_gas": "weekly storage report (1 per week, inside the main session) central to the class",
+   "grains": "government crop and export reports (weekly in season, plus monthly) central to the class",
+   "equity_index": "no class-specific weekly report; shares the macro calendar",
+   "metals": "no class-specific weekly report; shares the macro calendar",
+   "fx": "central-bank decisions about 8 per year; shares the macro calendar",
+   "crypto": "no scheduled class-specific report found",
+   "rates": "auctions about monthly per tenor; macro calendar"
+  }
+ },
+ "_rating_schema": {
+  "file": "reports/stage_e28_briefs/A3_blind_ratings.json",
+  "contracts": {
+   "<Cnn>": {
+    "C1a": "high | medium | low  (unknown -> medium)",
+    "C1b": "low | medium | high  (unknown -> high)",
+    "C6": "integer 0..4 by the spec anchors",
+    "reasons": {
+     "C1a": "one line quoting the masked evidence",
+     "C1b": "...",
+     "C6": "..."
+    }
+   }
+  },
+  "firms": {
+   "<Fnn>": {
+    "R": {
+     "<product class>": "integer 0..4 (unknown -> 1); give every class listed in the sheet"
+    },
+    "A": "integer 0..4 (0 = the pair gate fails)",
+    "F": "integer 1, 2 or 4",
+    "Rel_deductions": {
+     "under_2_years": "0 or 1",
+     "payout_delays_denials_disputes_12m": "0 or 1",
+     "two_plus_adverse_rule_changes_12m": "0 or 1",
+     "regulatory_action_vs_firm": "0 or 2"
+    },
+    "reasons": {
+     "R": "...",
+     "A": "...",
+     "F": "...",
+     "Rel": "..."
+    }
+   }
+  }
+ },
+ "firms": {
+  "F01": {
+   "label": "F01",
+   "product_classes_listed_on_50K": [
+    "crude_oil",
+    "equity_index",
+    "fx",
+    "grains",
+    "metals",
+    "natural_gas"
+   ],
+   "R_evidence": {
+    "restrictions_by_class (firm-wide rules under \"all\")": {
+     "all": "[quote removed: 16 words]"
+    },
+    "rule_records": [
+     {
+      "item": "news",
+      "value": "none",
+      "quote": "We do not have any rules against or guidelines around trading news events."
+     },
+     {
+      "item": "product_specific",
+      "value": "none found",
+      "note": "EUREX P01 only; hedging rule firm-wide"
+     },
+     {
+      "item": "hours",
+      "value": "Globex 18:00-17:00 ET; flat by 16:45 ET; no overnight or weekend holds",
+      "quote": "[quote removed: 16 words]"
+     },
+     {
+      "item": "flat_by",
+      "value": "16:45 ET (12:59 ET holiday early close)",
+      "quote": "Close all positions by 4:45 PM Eastern Time (Monday-Friday)"
+     }
+    ]
+   },
+   "A_evidence": [
+    {
+     "item": "bots_allowed",
+     "value": "yes, own non-HFT bots, eval and funded",
+     "quote": "At [FIRM], we allow the use of bots and algorithms under certain conditions:"
+    },
+    {
+     "item": "api",
+     "value": "P01 only on LIVE funded; none in eval/sim funded; P18 API unstated; no P13",
+     "quote": "[quote removed: 19 words]"
+    },
+    {
+     "item": "order_rate_limit",
+     "note": "HFT banned without threshold"
+    },
+    {
+     "item": "min_hold",
+     "value": "10 s rule (>50% trades and profit), funded payout gate",
+     "quote": "This rule applies to funded accounts only. It does not apply during an evaluation.",
+     "note": "news article says it also gates evaluation activation: conflict"
+    },
+    {
+     "item": "sim_exploit",
+     "value": "prohibited",
+     "quote": "exploitation of simulated conditions"
+    },
+    {
+     "item": "microscalping",
+     "value": ">50% of trades and >50% of profit from holds >10 s, payout gate",
+     "quote": "[quote removed: 25 words]"
+    },
+    {
+     "item": "brokers",
+     "value": "[\"P01\", \"P18\", \"P12\"]",
+     "quote": "[FIRM] supports three broker connections: P01, P18, and P12."
+    }
+   ],
+   "F_evidence": {
+    "firm_records": [
+     {
+      "item": "sim_fill_rule",
+      "note": "no [FIRM] or P01 statement found"
+     },
+     {
+      "item": "brokers",
+      "value": "[\"P01\", \"P18\", \"P12\"]",
+      "quote": "[FIRM] supports three broker connections: P01, P18, and P12."
+     }
+    ],
+    "platform_records (API platforms the strategy would use)": {
+     "P18": [
+      {
+       "item": "sim_fill_rule",
+       "value": "queue model: fill on trade-through after estimated queue ahead is depleted",
+       "quote": "[quote removed: 49 words]",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "P18™ (a wire-line spec using WebSockets and Google Protocol Buffers, works in any language)",
+       "note": "also P18 (C++/.NET), R|Diamond (co-location)"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native, server side",
+       "quote": "[quote removed: 18 words]"
+      },
+      {
+       "item": "api_rate_limit",
+       "note": "not published on P18.com pages fetched; 1 search found none"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found; Diamond API requires co-location",
+       "quote": "P18™ (ultra-low latency, Linux only, requires co-location)"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "live CME data, same as live accounts",
+       "quote": "P18's paper trading system connects to live exchange data from [EXCHANGE]."
+      }
+     ],
+     "P01": [
+      {
+       "item": "sim_fill_rule",
+       "value": "undocumented",
+       "quote": "[quote removed: 34 words]",
+       "note": "[quote removed: 27 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "[URL]",
+       "note": "REST + WebSocket; firm permission is a firm rule"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native placeOCO and placeOSO (brackets)",
+       "quote": "[quote removed: 19 words]",
+       "note": "OSO: [FILE] 'OSO orders allow for the most complex multi-bracket trading strategies.'"
+      },
+      {
+       "item": "api_rate_limit",
+       "value": "5000",
+       "quote": "| **Authenticated** | 5,000        | 5,000          | 5,000          |",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found",
+       "quote": "[quote removed: 18 words]",
+       "note": "shared hosting treated only as a rate-limit case"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "not documented; [FIRM] labels the P01 path 'P11'",
+       "quote": "P11 supported platforms:",
+       "note": "[unverified] that P01 sim data is P11"
+      }
+     ]
+    }
+   },
+   "Rel_evidence": [
+    {
+     "item": "operating_since",
+     "value": "<= 2022-12-05",
+     "quote": "[FIRM] – Accessible trading education and funding",
+     "note": "interview says futures prop launched 2024 (pointer)"
+    },
+    {
+     "item": "regulatory_actions",
+     "value": "none found",
+     "note": "Firecrawl gov search + WebSearch; NFA BASIC unread; absence is a gap"
+    },
+    {
+     "item": "disputes_12m",
+     "value": "review-site reports only (pointer)",
+     "note": "thetrustedprop.com, PropFirmMatch [snippet]"
+    },
+    {
+     "item": "rule_changes_12m",
+     "value": "[quote removed: 35 words]",
+     "note": "see md for sources"
+    }
+   ],
+   "not_scored_context (payout record, residence terms)": [
+    {
+     "item": "payout_claims",
+     "value": "Over $350 million in verified payouts; 1 hour payouts",
+     "quote": "Over $350 million in verified payouts"
+    },
+    {
+     "item": "funded_payout_rate",
+     "value": "0.285",
+     "quote": "(c) 28.5% of individual participants at the Funded Level received a payout"
+    },
+    {
+     "item": "eval_pass_rate",
+     "value": "0.172",
+     "quote": "(a) 17.2% of evaluation accounts initiated were successfully completed"
+    },
+    {
+     "item": "processing",
+     "value": "24-48 h after approval; up to 72 h outside business hours",
+     "quote": "Payments will be issued within 24-48 hours after the withdrawal has been processed."
+    },
+    {
+     "item": "canada_payout_terms",
+     "value": "[quote removed: 16 words]",
+     "quote": "Local Currencies - Varies by region"
+    }
+   ]
+  },
+  "F02": {
+   "label": "F02",
+   "product_classes_listed_on_50K": [
+    "crude_oil",
+    "equity_index",
+    "fx",
+    "grains",
+    "metals",
+    "natural_gas"
+   ],
+   "R_evidence": {
+    "restrictions_by_class (firm-wide rules under \"all\")": {
+     "all": "[quote removed: 17 words]"
+    },
+    "rule_records": [
+     {
+      "item": "news_pro",
+      "value": "allowed, no window",
+      "quote": "Allowed on [PLAN], [PLAN] and [PLAN]",
+      "note": "[FIRM]: red folder news is a hard breach"
+     },
+     {
+      "item": "flat_by",
+      "value": "16:45 ET Mon-Fri; reopen 18:00 ET Sun-Thu",
+      "quote": "All positions must be closed by 4:45 PM EST, Monday through Friday",
+      "note": "auto-closed, not a failure; holidays: before market close"
+     },
+     {
+      "item": "product_specific",
+      "note": "none in sim stages"
+     }
+    ]
+   },
+   "A_evidence": [
+    {
+     "item": "allowed",
+     "value": "true",
+     "quote": "Automated trading systems and trade copiers are permitted",
+     "note": "firm-wide; no eval/funded distinction stated"
+    },
+    {
+     "item": "api",
+     "note": "no [FIRM] page names P01, P18 P18, P13 or P04 API; [snippet] secondary claims only"
+    },
+    {
+     "item": "hft",
+     "value": "banned, qualitative definition",
+     "quote": "HFT strategies can result in hundreds of orders being placed within minutes",
+     "note": "no numeric threshold"
+    },
+    {
+     "item": "microscalping",
+     "value": "flag if >50% of profits from trades held <=5 s",
+     "quote": "[quote removed: 16 words]",
+     "note": "unchanged since 2026-03-30 copy"
+    },
+    {
+     "item": "scalping",
+     "value": "true",
+     "quote": "Genuine scalping is allowed"
+    },
+    {
+     "item": "order_rate_limit",
+     "note": "none published"
+    },
+    {
+     "item": "sim_fill_exploitation_ban",
+     "value": "banned",
+     "quote": "[quote removed: 20 words]",
+     "note": "also [REF]: 'Exploiting discrepancies in simulated prices'"
+    },
+    {
+     "item": "list",
+     "value": "P11: P04, P01, P16; P18: P06, P20, P21, P02, P07, P05, P03, P18, P17",
+     "quote": "All listed platforms work with all [FIRM] account types.",
+     "note": "updated 2026-07-28"
+    }
+   ],
+   "F_evidence": {
+    "firm_records": [
+     {
+      "item": "sim_fill_rule",
+      "note": "no [FIRM] page documents it; P18 paper-trading queue claim is a forum pointer only"
+     },
+     {
+      "item": "list",
+      "value": "P11: P04, P01, P16; P18: P06, P20, P21, P02, P07, P05, P03, P18, P17",
+      "quote": "All listed platforms work with all [FIRM] account types.",
+      "note": "updated 2026-07-28"
+     }
+    ],
+    "platform_records (API platforms the strategy would use)": {
+     "P18": [
+      {
+       "item": "sim_fill_rule",
+       "value": "queue model: fill on trade-through after estimated queue ahead is depleted",
+       "quote": "[quote removed: 49 words]",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "P18™ (a wire-line spec using WebSockets and Google Protocol Buffers, works in any language)",
+       "note": "also P18 (C++/.NET), R|Diamond (co-location)"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native, server side",
+       "quote": "[quote removed: 18 words]"
+      },
+      {
+       "item": "api_rate_limit",
+       "note": "not published on P18.com pages fetched; 1 search found none"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found; Diamond API requires co-location",
+       "quote": "P18™ (ultra-low latency, Linux only, requires co-location)"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "live CME data, same as live accounts",
+       "quote": "P18's paper trading system connects to live exchange data from [EXCHANGE]."
+      }
+     ],
+     "P01": [
+      {
+       "item": "sim_fill_rule",
+       "value": "undocumented",
+       "quote": "[quote removed: 34 words]",
+       "note": "[quote removed: 27 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "[URL]",
+       "note": "REST + WebSocket; firm permission is a firm rule"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native placeOCO and placeOSO (brackets)",
+       "quote": "[quote removed: 19 words]",
+       "note": "OSO: [FILE] 'OSO orders allow for the most complex multi-bracket trading strategies.'"
+      },
+      {
+       "item": "api_rate_limit",
+       "value": "5000",
+       "quote": "| **Authenticated** | 5,000        | 5,000          | 5,000          |",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found",
+       "quote": "[quote removed: 18 words]",
+       "note": "shared hosting treated only as a rate-limit case"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "not documented; [FIRM] labels the P01 path 'P11'",
+       "quote": "P11 supported platforms:",
+       "note": "[unverified] that P01 sim data is P11"
+      }
+     ]
+    }
+   },
+   "Rel_evidence": [
+    {
+     "item": "operating_since",
+     "value": "2025 (waitlist page on 2025-02-20; domain for sale 2024-09-01)",
+     "quote": "Sign up now to join our waitlist and receive our exclusive launch discount.",
+     "note": "under 2 years at lookup"
+    },
+    {
+     "item": "regulatory_actions",
+     "note": "WebSearch + Firecrawl gov search; NFA BASIC not queried"
+    },
+    {
+     "item": "disputes",
+     "value": "review-site complaints (closures after payout approval, KYC locks)",
+     "note": "[snippet] Trustpilot/PropFirmMatch; not evidence"
+    },
+    {
+     "item": "rule_changes_12m",
+     "value": "[quote removed: 45 words]",
+     "quote": "[quote removed: 19 words]",
+     "note": "see md section 6 for each source"
+    }
+   ],
+   "not_scored_context (payout record, residence terms)": [
+    {
+     "item": "firm_claims",
+     "value": "$700M+ earned by traders; 15ish min from request to bank",
+     "quote": "$700M+",
+     "note": "unaudited firm claims"
+    },
+    {
+     "item": "payout_methods",
+     "value": "[PAYMENT-SERVICE] (bank transfer or [PAYMENT-SERVICE]) or crypto for international",
+     "quote": "Available for both U.S. and international traders",
+     "note": "currency not stated"
+    },
+    {
+     "item": "kyc",
+     "value": "at payout when required by provider",
+     "quote": "Yes — at the time of payout when required by the payout provider."
+    },
+    {
+     "item": "pricing_page_today",
+     "value": "HTTP 403 to WebFetch on 2026-10-21; latest Wayback 200 copy 2026-10-05",
+     "note": "today's price unverified; 16-day-old capture used"
+    }
+   ]
+  },
+  "F03": {
+   "label": "F03",
+   "product_classes_listed_on_50K": [
+    "crude_oil",
+    "crypto",
+    "equity_index",
+    "fx",
+    "grains",
+    "metals",
+    "natural_gas",
+    "rates"
+   ],
+   "R_evidence": {
+    "restrictions_by_class (firm-wide rules under \"all\")": {
+     "equity_index": "[quote removed: 38 words]",
+     "metals": "Tier 1 news window as for equity index (full-size metals); 50K volatility caps per product",
+     "crude_oil": "50K volatility caps per product (temporary); not affected by the Tier 1 news rule",
+     "natural_gas": "none product-specific found (energies unaffected by the Tier 1 news rule)",
+     "fx": "none product-specific (FX unaffected by the Tier 1 news rule)",
+     "crypto": "none product-specific found",
+     "rates": "none product-specific (rates unaffected by the Tier 1 news rule)",
+     "grains": "grain trading hours 19:00-07:45 and 08:30-13:20 CT (the Globex grain sessions)",
+     "all": "[quote removed: 24 words]"
+    },
+    "rule_records": [
+     {
+      "item": "tier1_news",
+      "value": "[quote removed: 38 words]",
+      "quote": "[quote removed: 27 words]"
+     },
+     {
+      "item": "volatility_caps_50k",
+      "value": "[quote removed: 38 words]",
+      "quote": "[quote removed: 32 words]",
+      "note": "[PLAN]/[PLAN]/[PLAN] column; temporary, no end date"
+     },
+     {
+      "item": "flat_by",
+      "value": "15:10",
+      "quote": "All positions must be closed by 3:10 PM CT every weekday."
+     },
+     {
+      "item": "grain_hours",
+      "value": "19:00-07:45 and 08:30-13:20 CT",
+      "quote": "Sunday–Monday: 7:00 PM – 7:45 AM CT ... Monday–Friday: 8:30 AM – 1:20 PM CT"
+     },
+     {
+      "item": "holiday_rule",
+      "value": "flat 15 min before early close",
+      "quote": "All account types must close positions 15 minutes before any early close."
+     }
+    ]
+   },
+   "A_evidence": [
+    {
+     "item": "automation_combine",
+     "value": "allowed with conditions",
+     "quote": "Yes, with conditions. [FIRM] won't help set up or troubleshoot automated strategies"
+    },
+    {
+     "item": "automation_xfa",
+     "value": "allowed with conditions",
+     "quote": "Yes, with conditions. [FIRM] won't help set them up or cover malfunctions."
+    },
+    {
+     "item": "api_bots",
+     "value": "allowed via P13/P13; HFT prohibited; not on [PLAN]",
+     "quote": "[quote removed: 24 words]"
+    },
+    {
+     "item": "api_cost",
+     "value": "14.5",
+     "quote": "that's $14.50/month, valid every month with no end date"
+    },
+    {
+     "item": "api_rate_limit",
+     "value": "200 requests / 60 s (bars 50 / 30 s)",
+     "quote": "All other Endpoints | 200 requests / 60 seconds"
+    },
+    {
+     "item": "terms_short_term_hft",
+     "value": "Terms cite short-term or HF trades as an example of prohibited manipulation",
+     "quote": "[quote removed: 18 words]"
+    },
+    {
+     "item": "sim_fill_exploitation",
+     "value": "prohibited",
+     "quote": "[quote removed: 41 words]"
+    },
+    {
+     "item": "outside_bbo",
+     "value": "prohibited (undefined scope)",
+     "quote": "Placing orders at prices outside the current best bid or offer."
+    },
+    {
+     "item": "min_hold_or_rate_rule",
+     "note": "No numeric minimum hold or order-rate rule found on today's pages"
+    },
+    {
+     "item": "lfa_api",
+     "value": "false",
+     "quote": "No, Live funded accounts are not allowed to trade through the P13."
+    },
+    {
+     "item": "platforms",
+     "value": "[\"P13\", \"P20 via P13 ([PLAN]/[PLAN])\", \"P13\"]",
+     "quote": "P20 via P13 is available for the [PLAN] and [PLAN] ([PLAN]) only."
+    }
+   ],
+   "F_evidence": {
+    "firm_records": [
+     {
+      "item": "sim_limit_fill_rule",
+      "value": "trade-through (not touch); partial fills",
+      "quote": "[quote removed: 21 words]"
+     },
+     {
+      "item": "platforms",
+      "value": "[\"P13\", \"P20 via P13 ([PLAN]/[PLAN])\", \"P13\"]",
+      "quote": "P20 via P13 is available for the [PLAN] and [PLAN] ([PLAN]) only."
+     }
+    ],
+    "platform_records (API platforms the strategy would use)": {
+     "P13": [
+      {
+       "item": "sim_fill_rule",
+       "value": "trade-through (firm help page; not stated as sim-specific); no engine spec",
+       "quote": "[quote removed: 26 words]",
+       "note": "[quote removed: 19 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "type integer The order type:",
+       "note": "P13; [FIRM]: not on Live funded accounts (see [FILE])"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "[quote removed: 19 words]",
+       "quote": "[quote removed: 17 words]",
+       "note": "default mode is Position Brackets, which rejects bracket objects"
+      },
+      {
+       "item": "api_rate_limit",
+       "value": "200",
+       "quote": "All other Endpoints 200 requests / 60 seconds",
+       "note": "bar history 50 per 30 s; HTTP 429 on excess"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found at platform level; [FIRM] firm rule forbids VPS order flow",
+       "note": "see [FILE]"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "P13's own CME feed (2025 FAQ); vendor/location unconfirmed",
+       "quote": "Our own dedicated data feed, direct from the Chicago Mercantile Exchange (CME).",
+       "note": "[quote removed: 17 words]"
+      }
+     ]
+    }
+   },
+   "Rel_evidence": [
+    {
+     "item": "founded",
+     "value": "2010 ([FIRM]); [FIRM] Trader launched 2012",
+     "quote": "Founding of [FIRM] ... Launch of [FIRM] Trader"
+    },
+    {
+     "item": "regulatory_actions",
+     "value": "none found",
+     "note": "3 WebSearch calls; NFA BASIC unreadable by curl; negative search result only"
+    },
+    {
+     "item": "nfa_registration_news",
+     "value": "NFA member, Swap Firm, CTA (Apr-May 2026) [secondary press]",
+     "quote": "[quote removed: 29 words]"
+    },
+    {
+     "item": "litigation",
+     "value": "McCrudden v. [FIRM], M.D. Fla. 3:26-cv-00816, filed 2026-04-09, open",
+     "quote": "COMPLAINT against All Defendants (Filing fee $405.00, receipt number 38733) filed by Vincent McCrudden."
+    },
+    {
+     "item": "outages_late_2025",
+     "value": "reported P13 outages [pointer]",
+     "quote": "[quote removed: 17 words]"
+    },
+    {
+     "item": "change_payout_cap",
+     "value": "Oct 2025: $5,000 or 50% all sizes -> now 50K Standard $2,000",
+     "quote": "[quote removed: 24 words]"
+    },
+    {
+     "item": "change_consistency",
+     "value": "Sep 2025: best day below 50% -> now 55% no buffer",
+     "quote": "Consistency Target: Best Day below 50% of total profits made"
+    },
+    {
+     "item": "change_platforms",
+     "value": "Sep 2025 named P04, P20, P01, P16 -> now P13 only (+P20 via P13)",
+     "quote": "All other trading platforms, including, but not limited to, P04, P20, P01, and P16"
+    },
+    {
+     "item": "change_b2f_window",
+     "value": "7 -> 30 days on 2026-05-29",
+     "quote": "On May 29th, 2026, the Reactivation window increased from 7 days to 30 days!"
+    },
+    {
+     "item": "change_wise",
+     "value": "[PAYMENT-SERVICE] restored for Canada Aug 2026",
+     "quote": "[quote removed: 17 words]"
+    }
+   ],
+   "not_scored_context (payout record, residence terms)": [
+    {
+     "item": "paid_out_claim",
+     "value": "USD 1.5B+ (home) / 1.4B+ (instant payouts page)",
+     "quote": "Paid out to prop firm traders1",
+     "note": "instant-payouts page shows $1.4B+; firm claims"
+    },
+    {
+     "item": "approval_rate_claim",
+     "value": "0.9926",
+     "quote": "Payout approval rate",
+     "note": "value shown '99.26%'; firm claim"
+    },
+    {
+     "item": "stats_2025",
+     "value": "{\"[REF]\": 0.168, \"[REF]\": 0.518, \"[REF]\": 0.333, \"[REF]\": 0.0071}",
+     "quote": "16.8% of all [PLAN]s initiated were successfully completed"
+    },
+    {
+     "item": "payout_approval_time",
+     "value": "1-3 business days internal approval",
+     "quote": "Internal approval can take 1-3 business days."
+    },
+    {
+     "item": "payout_methods_canada",
+     "value": "[\"[PAYMENT-SERVICE] (no [FIRM] fee, 1-3 business days)\", \"Wire/SWIFT (USD 30, 5-10 business days)\"]",
+     "quote": "[quote removed: 17 words]"
+    },
+    {
+     "item": "currency",
+     "quote": "supports local currency conversion",
+     "note": "payout currency not stated"
+    },
+    {
+     "item": "kyc",
+     "value": "ID + selfie before second purchase; W-8BEN",
+     "quote": "It's required before your second purchase and takes only minutes to complete."
+    }
+   ]
+  },
+  "F04": {
+   "label": "F04",
+   "product_classes_listed_on_50K": [
+    "crude_oil",
+    "crypto",
+    "equity_index",
+    "fx",
+    "grains",
+    "metals",
+    "natural_gas"
+   ],
+   "R_evidence": {
+    "restrictions_by_class (firm-wide rules under \"all\")": {
+     "all": "[quote removed: 16 words]"
+    },
+    "rule_records": [
+     {
+      "item": "news",
+      "value": "allowed, no blackout windows",
+      "quote": "[quote removed: 24 words]",
+      "note": "today confirmed"
+     },
+     {
+      "item": "product_specific",
+      "note": "none found"
+     },
+     {
+      "item": "trading_day",
+      "value": "17:00 CT to 16:00 CT next day",
+      "quote": "[quote removed: 20 words]"
+     },
+     {
+      "item": "flat_by",
+      "value": "15:59 CT all products all stages; no overnight",
+      "quote": "All positions must be closed by 3:59 PM (CT)."
+     }
+    ]
+   },
+   "A_evidence": [
+    {
+     "item": "bots_allowed",
+     "value": "yes, user-built personal tools only; both stages (no distinction stated)",
+     "quote": "Yes. Bots, algorithms and trade copiers are permitted.",
+     "note": "[quote removed: 24 words]"
+    },
+    {
+     "item": "third_party_approval",
+     "value": "required",
+     "quote": "[quote removed: 23 words]",
+     "note": "Terms Updated October 2026, lines 268-271"
+    },
+    {
+     "item": "api",
+     "value": "[quote removed: 20 words]",
+     "quote": "[quote removed: 19 words]"
+    },
+    {
+     "item": "api_fee",
+     "value": "100",
+     "quote": "[quote removed: 18 words]"
+    },
+    {
+     "item": "banned",
+     "value": "[quote removed: 19 words]",
+     "quote": "[quote removed: 42 words]",
+     "note": "no numeric threshold; profits may be refused"
+    },
+    {
+     "item": "order_rate_limit",
+     "note": "not published"
+    },
+    {
+     "item": "minimum_hold",
+     "note": "not published"
+    },
+    {
+     "item": "flipping_review",
+     "value": "[quote removed: 16 words]",
+     "note": "search-snippet pointer only"
+    },
+    {
+     "item": "platforms",
+     "value": "P18, P04 (free licence on [PLAN]), P20, P02, P17, P03 and others (20+)",
+     "quote": "More than 20, including P04, P18, P20, P02, P17 and P03."
+    }
+   ],
+   "F_evidence": {
+    "firm_records": [
+     {
+      "item": "sim_fill_rule",
+      "quote": "[quote removed: 37 words]",
+      "note": "[quote removed: 16 words]"
+     },
+     {
+      "item": "server",
+      "value": "P18, Chicago gateway",
+      "quote": "Under  System , select P18."
+     },
+     {
+      "item": "platforms",
+      "value": "P18, P04 (free licence on [PLAN]), P20, P02, P17, P03 and others (20+)",
+      "quote": "More than 20, including P04, P18, P20, P02, P17 and P03."
+     }
+    ],
+    "platform_records (API platforms the strategy would use)": {
+     "P18": [
+      {
+       "item": "sim_fill_rule",
+       "value": "queue model: fill on trade-through after estimated queue ahead is depleted",
+       "quote": "[quote removed: 49 words]",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "P18™ (a wire-line spec using WebSockets and Google Protocol Buffers, works in any language)",
+       "note": "also P18 (C++/.NET), R|Diamond (co-location)"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native, server side",
+       "quote": "[quote removed: 18 words]"
+      },
+      {
+       "item": "api_rate_limit",
+       "note": "not published on P18.com pages fetched; 1 search found none"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found; Diamond API requires co-location",
+       "quote": "P18™ (ultra-low latency, Linux only, requires co-location)"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "live CME data, same as live accounts",
+       "quote": "P18's paper trading system connects to live exchange data from [EXCHANGE]."
+      },
+      {
+       "item": "sim_fill_rule_vendor_page",
+       "value": "simulated matching engine on live data; rule not stated",
+       "quote": "[quote removed: 17 words]"
+      }
+     ]
+    }
+   },
+   "Rel_evidence": [
+    {
+     "item": "operating_since",
+     "value": "2021-06-12 or earlier",
+     "quote": "[PLAN] ... [PLAN] ... Get your first $10,000 without commissions",
+     "note": "earliest Wayback capture; third-party sites say 2021 or 2022 [snippet]"
+    },
+    {
+     "item": "regulatory_actions",
+     "value": "none found",
+     "note": "4 WebSearches; NFA BASIC/CFTC/state AG databases not queried directly"
+    },
+    {
+     "item": "disputes",
+     "value": "[unverified] Trustpilot ~4.5/5 (~2K reviews); 'flipping' payout denials reported in 2026",
+     "note": "search snippets; review sites are pointers only"
+    },
+    {
+     "item": "rule_changes_12m",
+     "value": "[quote removed: 100 words]"
+    }
+   ],
+   "not_scored_context (payout record, residence terms)": [
+    {
+     "item": "payout_speed_claim",
+     "value": "[PLAN] weekly (Wednesdays); [PLAN] and [PLAN] same day",
+     "quote": "on a regular [PLAN] payouts are processed every Wednesday.",
+     "note": "firm claim"
+    },
+    {
+     "item": "entity",
+     "value": "[FIRM], Wilmington DE",
+     "quote": "[FIRM] 1201 N Orange St, Ste 7149 Wilmington, DE 19801"
+    },
+    {
+     "item": "payout_methods",
+     "value": "ACH or wire transfer, [PAYMENT-SERVICE]; no [FIRM] transfer fee",
+     "quote": "[FIRM] does not charge a transfer fee."
+    },
+    {
+     "item": "kyc",
+     "value": "Withdrawal Information Form, valid ID, hand-signed W-8BEN",
+     "quote": "Every trader must complete the [FIRM] Withdrawal Information Form and include a valid identification document."
+    },
+    {
+     "item": "payout_currency",
+     "note": "not stated (USD amounts)"
+    }
+   ]
+  },
+  "F05": {
+   "label": "F05",
+   "product_classes_listed_on_50K": [
+    "crude_oil",
+    "crypto",
+    "equity_index",
+    "fx",
+    "grains",
+    "metals"
+   ],
+   "R_evidence": {
+    "restrictions_by_class (firm-wide rules under \"all\")": {
+     "all": "[quote removed: 48 words]",
+     "metals": "[quote removed: 16 words]",
+     "natural_gas": "[natural_gas product] and [natural_gas product] restricted (temporary, since 2026-02-07)",
+     "crypto": "[crypto product] counted as a mini"
+    },
+    "rule_records": [
+     {
+      "item": "hours",
+      "value": "18:00 ET open to 16:10 ET auto-flat",
+      "quote": "[quote removed: 28 words]"
+     },
+     {
+      "item": "news_builder",
+      "value": "unrestricted in eval and sim funded; live allowed",
+      "quote": "[quote removed: 18 words]",
+      "note": "[quote removed: 43 words]"
+     },
+     {
+      "item": "news_restricted_accounts",
+      "value": "[quote removed: 20 words]",
+      "quote": "[quote removed: 17 words]",
+      "note": "applies to [PLAN] and [PLAN] sim funded"
+     },
+     {
+      "item": "news_burst_ban",
+      "value": "true",
+      "quote": "Utilizing strategies that exploit immediate news bursts, such as straddles or strangles."
+     },
+     {
+      "item": "price_limit_rule",
+      "value": "no trading within 2% of CME price limit (sim funded, live)",
+      "quote": "[quote removed: 17 words]"
+     },
+     {
+      "item": "restricted_products",
+      "value": "[\"[metals product]\", \"[metals product]\", \"[metals product]\", \"[natural_gas product]\", \"[natural_gas product]\"]",
+      "quote": "[quote removed: 26 words]",
+      "note": "'temporary', since February 7 [2026]"
+     },
+     {
+      "item": "hedging_ban",
+      "value": "true",
+      "quote": "[FIRM] prohibits hedging of any kind."
+     },
+     {
+      "item": "metals_micros_cap",
+      "value": "5",
+      "quote": "$50k account → maximum 5 micro contracts",
+      "note": "since April 17 [2026]"
+     },
+     {
+      "item": "mbt_as_mini",
+      "value": "true",
+      "quote": "[crypto product] is treated as a mini contract."
+     }
+    ]
+   },
+   "A_evidence": [
+    {
+     "item": "eval_and_sim_funded",
+     "value": "allowed if not exploiting sim fills",
+     "quote": "[quote removed: 33 words]"
+    },
+    {
+     "item": "live",
+     "value": "allowed under CME guidelines",
+     "quote": "Traders trading live accounts with automated trading must abide by CME guidelines."
+    },
+    {
+     "item": "hft",
+     "value": "banned, undefined",
+     "quote": "High-frequency Trading is not allowed on our plans.",
+     "note": "pre-Sept-2025 wording defined >200 trades/day and banned bots ([FILE])"
+    },
+    {
+     "item": "order_rate_limit",
+     "note": "none published"
+    },
+    {
+     "item": "min_hold",
+     "quote": "Yes, microscalping is permitted on the live accounts.",
+     "note": "no minimum hold published for sim"
+    },
+    {
+     "item": "trade_count_live",
+     "value": "no limit",
+     "quote": "[quote removed: 21 words]"
+    },
+    {
+     "item": "sim_fill_exploits_banned",
+     "value": "true",
+     "quote": "[quote removed: 21 words]",
+     "note": "[quote removed: 17 words]"
+    },
+    {
+     "item": "api",
+     "value": "no [FIRM] API documented; P01 accounts (plus P09 connection for P20/P03/P08/P09); no P18 or P13",
+     "quote": "[quote removed: 17 words]",
+     "note": "P01 enablement for [FIRM] accounts unverified"
+    },
+    {
+     "item": "copier",
+     "value": "allowed for own accounts",
+     "quote": "P14 is our preferred trade copier partner and is fully compatible with all [FIRM] accounts."
+    },
+    {
+     "item": "platforms",
+     "value": "[\"P04\", \"P19\", \"P01\", \"P16\", \"P20\", \"P09\", \"P08\", \"P03\"]",
+     "quote": "Platform Choices",
+     "note": "dateModified 2026-10-08"
+    }
+   ],
+   "F_evidence": {
+    "firm_records": [
+     {
+      "item": "sim_fill_rule",
+      "value": "undocumented",
+      "quote": "[quote removed: 25 words]"
+     },
+     {
+      "item": "platforms",
+      "value": "[\"P04\", \"P19\", \"P01\", \"P16\", \"P20\", \"P09\", \"P08\", \"P03\"]",
+      "quote": "Platform Choices",
+      "note": "dateModified 2026-10-08"
+     }
+    ],
+    "platform_records (API platforms the strategy would use)": {
+     "P01": [
+      {
+       "item": "sim_fill_rule",
+       "value": "undocumented",
+       "quote": "[quote removed: 34 words]",
+       "note": "[quote removed: 27 words]"
+      },
+      {
+       "item": "native_api",
+       "value": "true",
+       "quote": "[URL]",
+       "note": "REST + WebSocket; firm permission is a firm rule"
+      },
+      {
+       "item": "api_oco_bracket",
+       "value": "native placeOCO and placeOSO (brackets)",
+       "quote": "[quote removed: 19 words]",
+       "note": "OSO: [FILE] 'OSO orders allow for the most complex multi-bracket trading strategies.'"
+      },
+      {
+       "item": "api_rate_limit",
+       "value": "5000",
+       "quote": "| **Authenticated** | 5,000        | 5,000          | 5,000          |",
+       "note": "[quote removed: 17 words]"
+      },
+      {
+       "item": "platform_vps_rule",
+       "value": "none found",
+       "quote": "[quote removed: 18 words]",
+       "note": "shared hosting treated only as a rate-limit case"
+      },
+      {
+       "item": "sim_market_data",
+       "value": "not documented; [FIRM] labels the P01 path 'P11'",
+       "quote": "P11 supported platforms:",
+       "note": "[unverified] that P01 sim data is P11"
+      }
+     ]
+    }
+   },
+   "Rel_evidence": [
+    {
+     "item": "operating_since",
+     "value": "2023",
+     "quote": "© 2023- 2026 [FIRM]. All rights reserved.",
+     "note": "month unverified"
+    },
+    {
+     "item": "regulatory_actions",
+     "value": "none found (search-negative; CFTC search 403; NFA BASIC not queried)",
+     "note": "pointer: Finance Magnates 2025 says not registered with NFA/CFTC"
+    },
+    {
+     "item": "payout_disputes_12m",
+     "value": "no firm or regulator evidence; third-party review pointers only",
+     "note": "[unverified]"
+    },
+    {
+     "item": "rule_changes_12m",
+     "value": "[quote removed: 55 words]",
+     "quote": "As of February 7th:",
+     "note": "see md section 6"
+    }
+   ],
+   "not_scored_context (payout record, residence terms)": [
+    {
+     "item": "paid_claim",
+     "value": "$250M+",
+     "quote": "$250M+ / Paid to traders"
+    },
+    {
+     "item": "program_stats",
+     "value": "{\"[REF]\": 0.1997, \"[REF]\": 0.392, \"[REF]\": 0.042}",
+     "quote": "39.2% of participants who reached the simulated Funded Stage earned at least one payout",
+     "note": "measurement period not stated"
+    },
+    {
+     "item": "processing",
+     "value": "most instant; manual review up to 6-12 business hours",
+     "quote": "[quote removed: 21 words]"
+    },
+    {
+     "item": "kyc",
+     "value": "[PAYMENT-SERVICE]; ID, selfie, proof of address <= 3 months; before sim funded trading",
+     "quote": "It is a prerequisite to begin trading your simulated-funded account."
+    },
+    {
+     "item": "payout_methods_canada",
+     "value": "[PAYMENT-SERVICE] bank transfer or crypto (ACH is US-only); currency not stated",
+     "quote": "You can withdraw funds via bank transfer or cryptocurrency."
+    }
+   ]
+  }
+ }
+}

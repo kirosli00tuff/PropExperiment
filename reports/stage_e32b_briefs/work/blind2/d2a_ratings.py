@@ -1,0 +1,57 @@
+import json
+R = {}
+def r(v, reason, unk=False): return {"value": v, "unknown": unk, "reason": reason}
+grp = lambda ids, fig, name: "[quote removed: 23 words]" % (name, fig, ids)
+D = {
+ "K-SGKW": r(1, grp("I-7061672", "70.4", "subgroup Energy - Crude Oil") + "; group Energy 66.5% [I-4888951]"),
+ "K-PXYN": r(1, grp("I-3548445", "70.4", "subgroup Energy - Crude Oil") + "; group Energy 66.5% [I-3605110]"),
+ "K-LRVK": r(1, "[quote removed: 27 words]"),
+ "K-LIRS": r(1, grp("I-1597290", "65.7", "subgroup Energy - Natural Gas") + "; group Energy 66.5% [I-5058928]"),
+ "K-DLUC": r(1, grp("I-0503598", "65.7", "subgroup Energy - Natural Gas") + "; group Energy 66.5% [I-7404135]"),
+ "K-YJXE": r(1, "[quote removed: 32 words]"),
+ "K-NYZZ": r(1, grp("I-7699433", "67.1", "subgroup Metals - Precious") + "; group Metals 67.6% [I-6067220]"),
+ "K-LGJM": r(1, "[quote removed: 27 words]"),
+ "K-OEVC": r(1, grp("I-8482891", "67.1", "subgroup Metals - Precious") + "; group Metals 67.6% [I-0555499]"),
+ "K-AAUT": r(1, "This contract: ATS share 67.1% of volume 2016-18 [I-5882287], 54.0% 2014-16 [I-7950192]; >= 50%"),
+ "K-SLBV": r(1, grp("I-6356903", "70.0", "subgroup Metals - Base") + "; group Metals 67.6% [I-8712916]"),
+ "K-YBWI": r(1, "This contract: ATS share 70.2% of volume 2016-18 [I-1422962]; >= 50%"),
+ "K-OTEO": r(1, grp("I-3401056", "70.9", "subgroup FX - [size class]") + "[quote removed: 21 words]"),
+ "K-ASSS": r(1, "[quote removed: 27 words]"),
+ "K-QIUI": r(1, grp("I-3123365", "70.9", "subgroup FX - [size class]") + " (same-contract match not established); FX - G10 85.4% [I-1543163], FX 84.4% [I-4405931]; all >= 50%"),
+ "K-LTAT": r(1, grp("I-0479260", "85.4", "subgroup FX - G10") + "; group FX 84.4% [I-7847507]"),
+ "K-UQNU": r(1, "[quote removed: 22 words]", True),
+ "K-JGJF": r(1, "[quote removed: 22 words]", True),
+ "K-ZXJD": r(1, "[quote removed: 22 words]", True),
+ "K-OJGY": r(1, "[quote removed: 22 words]", True),
+ "K-RISF": r(1, grp("I-5024080", "73.7", "subgroup Equities - US Index") + "; group Equities 73.7% [I-1794094]; cousin 2010 HFT 34.22% pre-2012 not used [I-7204588]"),
+ "K-FICQ": r(1, grp("I-1527447", "73.7", "subgroup Equities - US Index") + "; group Equities 73.7% [I-3350183]; cousin 2010 figure pre-2012 not used [I-8010834]"),
+ "K-DNXQ": r(1, grp("I-6207241", "73.7", "subgroup Equities - US Index") + "; group Equities 73.7% [I-0788735]"),
+ "K-QAJV": r(1, "This contract: ATS share 81.2% of volume 2016-18 [I-1855197] (80.2% 2014-16); >= 50%"),
+ "K-YEPF": r(1, grp("I-1696014", "73.7", "subgroup Equities - US Index") + "; group Equities 73.7% [I-4390455]"),
+ "K-KVJD": r(1, "This contract: ATS share 74.0% 2016-18 [I-9335725], 77.1% 2014-16 [I-6012764]; >= 50%"),
+ "K-AIIW": r(1, "[quote removed: 31 words]"),
+ "K-HIOT": r(1, "This contract: ATS share 74.0% of volume 2016-18 [I-6260593], 70.2% 2014-16 [I-9939772]; >= 50%"),
+ "K-TATP": r(1, "[quote removed: 27 words]"),
+ "K-UPOR": r(1, "[quote removed: 30 words]"),
+ "K-JCID": r(1, grp("I-4539272", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-6087904]; near the threshold"),
+ "K-ASNW": r(1, grp("I-5494011", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-7071509]; near the threshold"),
+ "K-OMOR": r(1, grp("I-9109779", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-5884122]; near the threshold"),
+ "K-GOMC": r(1, grp("I-8828729", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-6093106]; near the threshold"),
+ "K-WSRZ": r(1, grp("I-3703152", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-6659893]; near the threshold"),
+ "K-AMNJ": r(1, grp("I-0443253", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-0317015]; near the threshold"),
+ "K-BMTO": r(1, grp("I-8614170", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-2189168]; near the threshold"),
+ "K-CSTX": r(1, grp("I-3209804", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-8438683]; near the threshold"),
+ "K-OQCY": r(1, "[quote removed: 35 words]"),
+ "K-IXHJ": r(1, "[quote removed: 34 words]"),
+ "K-AJZH": r(1, "[quote removed: 26 words]"),
+ "K-ODAS": r(1, grp("I-6240806", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-8756877]; near the threshold"),
+ "K-KQRO": r(1, grp("I-9369860", "55.2", "subgroup Agriculture - Grain and Oilseed") + "; group Agriculture 55.5% [I-3220011]; near the threshold"),
+ "K-EXGX": r(1, grp("I-3485877", "73.1", "subgroup Interest Rate - US Treasury") + " (contract listed only from 2021, after the window; group figure); group Interest Rate 71.2% [I-8726977]"),
+ "K-DCJJ": r(1, grp("I-2616775", "73.1", "subgroup Interest Rate - US Treasury") + " (contract listed only from 2021, after the window; group figure); group Interest Rate 71.2% [I-0606241]"),
+ "K-NUPE": r(1, grp("I-5549572", "73.1", "subgroup Interest Rate - US Treasury") + " (contract listed only from 2021, after the window; group figure); group Interest Rate 71.2% [I-9166273]"),
+ "K-LWIK": r(1, grp("I-3496040", "73.1", "subgroup Interest Rate - US Treasury") + " (contract listed only from 2021, after the window; group figure); group Interest Rate 71.2% [I-3403141]"),
+}
+labs = list(json.load(open('/home/kiros-li/Documents/GitHub/PropExperiment/reports/stage_e32b_briefs/F4_masked_contracts.json'))['contracts'])
+assert set(D) == set(labs), (set(labs) - set(D), set(D) - set(labs))
+json.dump({k: {"D2a": v} for k, v in D.items()}, open('/home/kiros-li/Documents/GitHub/PropExperiment/reports/stage_e32b_briefs/work/blind2/r_d2a.json', 'w'), indent=1)
+print('ok', len(D))

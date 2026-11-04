@@ -4,8 +4,8 @@
 # Runs from cron every 5 minutes and at boot. It uses no LLM and no credits.
 # It keeps ONE CLI stage session alive and lean:
 #   1. planned wipe: the lead created reports/stage_<id>_WIPE.ready -> fresh lead
-#   2. usage limit: the idle pane shows a limit message -> fresh lead every 30 min
-#      until one starts working
+#   2. usage limit: the idle pane shows a limit message -> fresh lead 2 minutes
+#      after the reset time it shows (or every 30 min if the time is unreadable)
 #   3. lost session (reboot, crash): no tmux session -> fresh lead
 #   4. finished: reports/E.<id>_RETURN.md exists and the pane is idle -> clear
 #      the active stage and stop acting (the planner reviews and pushes)
@@ -50,7 +50,20 @@ LASTRESTART="$SD/last_restart_$ID"
 
 pane() { tmux capture-pane -p -t "$S" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -12; }
 pane_busy() { pane | grep -q 'esc to interrupt'; }
-pane_limited() { pane | grep -qiE 'usage limit|limit reached|limit will reset|resets? (at )?[0-9]'; }
+pane_limited() { pane | grep -qiE 'usage limit|limit reached|hit your limit|limit will reset|resets? (at )?[0-9]'; }
+
+# Epoch seconds of the reset time shown in the pane ("resets 8pm",
+# "resets at 3:30 AM (America/Vancouver)"), or 0 when it cannot be read.
+reset_epoch() {
+  local txt t tz e
+  txt=$(pane | grep -iE 'reset' | tail -1)
+  t=$(echo "$txt" | grep -oiE 'resets? (at )?[0-9]{1,2}(:[0-9]{2})? ?(am|pm)?' | tail -1 | sed -E 's/^[Rr]esets? (at )?//')
+  [ -z "$t" ] && { echo 0; return; }
+  tz=$(echo "$txt" | grep -oE '\(([A-Za-z]+/[A-Za-z_]+)\)' | tr -d '()' | tail -1)
+  e=$(TZ="${tz:-$(cat /etc/timezone 2>/dev/null || echo UTC)}" date -d "$t" +%s 2>/dev/null || echo 0)
+  [ "$e" -gt 0 ] && [ "$e" -lt "$(date +%s)" ] && e=$(( e + 86400 ))
+  echo "$e"
+}
 
 restart() {   # $1 = reason
   local reason="$1"
@@ -100,8 +113,17 @@ fi
 if pane_limited; then
   [ -f "$LIMSEEN" ] || { date +%s > "$LIMSEEN"; log "$S: usage limit seen"; exit 0; }
   last=$(cat "$LASTRESTART" 2>/dev/null || echo 0)
-  if [ $(( $(date +%s) - last )) -ge 1800 ] && [ $(( $(date +%s) - $(cat "$LIMSEEN") )) -ge 1800 ]; then
-    restart "the last session stopped at a usage limit"
+  nowe=$(date +%s)
+  re=$(reset_epoch)
+  if [ "$re" -gt 0 ] && [ "$re" -le $(( nowe + 43200 )) ]; then
+    # known reset time: resume 2 minutes after it, once per reset
+    if [ "$nowe" -ge $(( re + 120 )) ] && [ "$last" -lt "$re" ]; then
+      restart "the usage limit reset"
+    elif [ ! -f "$SD/reset_logged_$re" ]; then
+      touch "$SD/reset_logged_$re"; log "$S: usage limit; resume planned for $(date -d @$(( re + 120 )) '+%H:%M %Z')"
+    fi
+  elif [ $(( nowe - last )) -ge 1800 ] && [ $(( nowe - $(cat "$LIMSEEN") )) -ge 1800 ]; then
+    restart "the last session stopped at a usage limit"   # reset time unreadable: retry every 30 min
   fi
   exit 0
 fi

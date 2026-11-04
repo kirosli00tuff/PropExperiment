@@ -26,8 +26,10 @@ export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
 export TERM=xterm-256color
 mkdir -p "$SD"
 
-exec 9>"$SD/lock"
-flock -n 9 || exit 0
+# Lock fd 9 is closed for tmux (9>&-): a tmux server that inherits it would
+# hold the lock forever and block every later run (bug found 2026-11-04).
+exec 9>"$SD/lock.v2"
+flock -w 30 9 || { echo "$(date '+%Y-%m-%d %H:%M %Z') lock busy, run skipped" >> "$LOG"; exit 0; }
 
 now() { date '+%Y-%m-%d %H:%M %Z'; }
 log() { echo "$(now) $*" >> "$LOG"; }
@@ -69,7 +71,7 @@ restart() {   # $1 = reason
   local reason="$1"
   tmux kill-session -t "$S" 2>/dev/null
   sleep 3
-  tmux new-session -d -s "$S" -c "$REPO" "bash -i" || { log "$S: tmux start failed"; return 1; }
+  tmux new-session -d -s "$S" -c "$REPO" "bash -i" 9>&- || { log "$S: tmux start failed"; return 1; }
   sleep 2
   tmux send-keys -t "$S" "$CLAUDE --dangerously-skip-permissions --model opus --effort max" Enter
   local i
@@ -107,6 +109,17 @@ if [ -f "$MARK" ]; then
   mv "$MARK" "$MARK.done.$(date +%Y%m%d%H%M)"
   restart "planned context wipe"
   exit 0
+fi
+
+# 1b. planned wipe recorded only in the STATE file: its last "READY FOR WIPE"
+#     line comes after its last restart line
+if [ -f "$STATE" ]; then
+  rw=$(grep -nE 'READY FOR WIPE [0-9]' "$STATE" | tail -1 | cut -d: -f1)
+  rs=$(grep -nE '(Autopilot|Planner|Wipe watcher) restarted the lead' "$STATE" | tail -1 | cut -d: -f1)
+  if [ -n "$rw" ] && [ "$rw" -gt "${rs:-0}" ]; then
+    restart "planned context wipe (READY FOR WIPE line in STATE)"
+    exit 0
+  fi
 fi
 
 # 2. usage limit: retry every 30 minutes

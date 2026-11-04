@@ -41,6 +41,22 @@ order:
 Where this prompt and the protocol disagree, the protocol wins, except
 that this prompt forbids any Databento call.
 
+AMENDMENT V59 (2026-11-04, user): credit rules. They override this
+prompt's Lead, routing, worker-count and Time lines where they conflict:
+- Lead: Opus 5.5 max, always.
+- At most 4 workers at once (was 6). Compute-heavy jobs at most 2.
+- Helpers per CLAUDE.md "Credit rules (V59)": Sonnet high or medium for
+  counts, checks, test runs, fully specified adaptations and formatting;
+  Opus high or xhigh for feature, label, model and statistical code and
+  anything entering a verdict; Fable xhigh reviewers, model confirmed.
+- Wipe at about 150k tokens (was 300k) with the V59 procedure: RESUME
+  HERE of at most 60 lines, "READY FOR WIPE <time>", then create
+  reports/stage_e36_WIPE.ready and end the turn. The autopilot starts the
+  fresh lead.
+- A fresh lead reads the newest RESUME HERE and the lines after it, then
+  only the parts of this prompt and the protocol it needs, by search.
+- Every quality step of Parts B to E stays as written.
+
 Read first:
 - reports/E.34_RETURN.md (all of it)
 - reports/stage_e34_zl_protocol.md (all of it)

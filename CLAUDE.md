@@ -41,6 +41,58 @@ The lead keeps these for itself and never delegates them:
   worker's paraphrase of it
 - any decision the stage prompt reserves for the lead
 
+## Credit rules (V59, user, 2026-11-04)
+
+These rules override anything below that conflicts with them. Quality
+checks are never cut to meet them: the independent second implementation,
+the synthetic proofs, the Fable reviews and the independent recomputation
+stay as each stage prompt writes them.
+
+- Lead: Opus 5.5, effort max, always.
+- Concurrency: at most 4 workers at once, of any kind. This replaces the
+  "as many as possible" rule and the cap of 20 in the delegation budget
+  below. Compute-heavy jobs stay at most 2 at once.
+- Worker routing by complexity:
+  - Sonnet high: counts, inventories, manifests and hash checks; running
+    test suites and listing failures; adapting an existing script to a new
+    stage when the change is fully specified; test boilerplate from a
+    written spec; formatting tables and reports from finished numbers;
+    log and STATE summaries.
+  - Sonnet medium: the same work when it has one part.
+  - Haiku medium: pure extraction only (the routing table's first row).
+  - Opus high or xhigh: feature, label, model and statistical code;
+    anything whose output enters a verdict; the independent second
+    implementation; research readers; debugging a failing proof.
+  - Opus max: only the hardest single pieces the lead names.
+  - Fable xhigh: independent and adversarial review, model confirmed from
+    the transcript (unchanged).
+  If unsure between Sonnet and Opus for code that enters a verdict, use
+  Opus.
+- Lead context: wipe at about 150k tokens, at a quiet point (no
+  foreground worker running). Procedure:
+  1. write a RESUME HERE section of at most 60 lines in the STATE file:
+     what is done, what is next, the exact continuation commands, each
+     unfinished worker with its brief path, and each detached job allowed
+     to keep running;
+  2. append "READY FOR WIPE <time>" to the STATE file;
+  3. create reports/stage_<id>_WIPE.ready (one line: the time);
+  4. end the turn and do nothing more.
+  The autopilot (scripts/stage_autopilot.sh, cron, no LLM) then starts a
+  fresh lead. A fresh lead reads the newest RESUME HERE and only the parts
+  of the prompt and protocol it needs, by search, not whole documents.
+- Long jobs run detached (nohup or setsid) and restartable, with DONE
+  markers. The lead waits for completion notices or checks at long
+  intervals; no polling loops.
+- A usage-limit stop: the lead writes RESUME HERE if it still can. The
+  autopilot restarts a fresh lead every 30 minutes until one runs.
+- Worker briefs give exact paths and line ranges. Workers return the path
+  and at most 200 words.
+- Code lookup: `graphify query "<question>"`, `graphify explain "<name>"`
+  and `graphify affected "<name>"` answer "where is X" and "what uses X"
+  from graphify-out/graph.json (code only, built locally, no credits). Run
+  `graphify update .` after code changes. Never read
+  graphify-out/GRAPH_REPORT.md whole (about 800 KB).
+
 ## Model and effort routing
 
 Route by decision complexity and silent-failure risk, not by task label.

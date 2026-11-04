@@ -1188,3 +1188,30 @@
      search on owned data, ending at K1, K2 or the purchase request.
   7. If E.36 returns a clean negative, the directional program stops
      (E.32b section 6). The next stage that needs no credits is E.35.
+- 2026-11-04 (user, planning chat, 02:57 PST): V59. Credit rules.
+  Credits ran out during E.36 (session 3, after 21:16 PDT 2026-10-29) and
+  the ThinkPad later rebooted. The user asked to cut credit use without
+  cutting quality.
+  1. Lead: Opus 5.5 max, always.
+  2. At most 4 workers at once.
+  3. Helpers: Sonnet at high or medium for low-to-mid work, Opus by
+     complexity; more delegation to Sonnet where safe. Fable xhigh
+     reviewers unchanged. Details in CLAUDE.md "Credit rules (V59)".
+  4. Lead wipe at about 150k tokens (was 300k), with a short RESUME HERE
+     and a marker file reports/stage_<id>_WIPE.ready. A fresh lead reads
+     the newest RESUME HERE and the parts of the prompt it needs.
+  5. Automatic wipe and resume: scripts/stage_autopilot.sh runs from the
+     user's crontab every 5 minutes and at boot. It uses no LLM. It
+     restarts a fresh lead after a planned wipe, a usage limit (every 30
+     minutes), a lost session (reboot) or a 90-minute stall, and clears
+     the active stage when the return file exists. The hourly cloud wipe
+     watcher is retired.
+  6. Planner checks only at milestones; a fresh planning chat starts from
+     a handoff note.
+  7. Graphify 0.9.94 (graphifyy, MIT) is installed as a separate uv tool
+     with a code-only graph in graphify-out/ (git-excluded). Its Claude
+     hook is not installed. It is an optional lookup tool.
+  8. Unchanged: the independent second implementation, the synthetic
+     proofs, the Fable reviews and the independent recomputation.
+  9. E.36 continues under these rules from its STATE file. Nothing was
+     registered before the stop; N = 838.

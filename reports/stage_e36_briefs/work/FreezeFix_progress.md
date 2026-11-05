@@ -1,0 +1,5 @@
+- 2026-11-04 08:34:21 MST  start: read brief, ruling R-S5-F, readings; backups of freeze36.py and test_freeze36.py in FreezeFix_scratch/
+- 2026-11-04 08:35:07 MST  edits done; pytest run (see below)
+- 2026-11-04 08:35:16 MST  pytest 35 passed; strict dry build into dry2
+- 2026-11-04 08:35:49 MST  strict dry build rc 0 (pipeline 156, documents 18, evidence 91, tools 5); check-proofs run
+- 2026-11-04 08:35:57 MST  check-proofs rc 0, 64 OK, 0 DIFF, 0 weak. Done; real freeze file not written

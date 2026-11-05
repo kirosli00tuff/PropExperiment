@@ -1,0 +1,160 @@
+--- reports/stage_e33_briefs/work/pipeline/tests/test_stats_repro33.py	2026-10-28 02:02:35.513849357 -0700
++++ reports/stage_e36_briefs/work/pipeline/tests/test_stats_repro36.py	2026-10-29 19:06:56.086075098 -0700
+@@ -1,16 +1,21 @@
+-"""Stage E.33 B5 (iii): the CV, uniqueness, deflated Sharpe, FDR and PBO code reproduces published worked examples.
++"""Stage E.36 B5 (iii): the CV, uniqueness, deflated Sharpe, FDR and PBO code reproduces published worked examples.
+ 
+-Code under test: funnel/multiple_comparisons.py (expected_max_sharpe, deflated_sharpe_ratio,
+-probability_of_backtest_overfitting), screening/stage_e_verdict.py (moments, t_stat, dsr, dsr_table, pbo),
+-screening/stage_e_stats.py (holm_tier_a, the test's Holm), strategy/research/_d1f_decisions.py (holm,
+-benjamini_hochberg), and E.33's pipeline/search33.py (make_folds: folds and embargo) and pipeline/lab33.py
+-(uniqueness_weights), and pipeline/select33.py (bh_holm, reference_thresholds; added 2026-10-28 02:05 PDT).
+-
+-Every published number below is quoted with its source file (saved pages; sha256 in
+-reports/stage_e33_briefs/pages/LOG.md and the E.28/E.32 page logs) and the digits matched. A worked example that
+-could not be obtained is not reconstructed (see StatsCostCoder_readings.md).
++E.33's published-example tests (reports/stage_e33_briefs/work/pipeline/tests/test_stats_repro33.py, sha256
++c7c3d649...) re-run against the same harness functions (harness v14, never edited): funnel/multiple_comparisons.py
++(expected_max_sharpe, deflated_sharpe_ratio, probability_of_backtest_overfitting), screening/stage_e_verdict.py
++(moments, t_stat, dsr, dsr_table, pbo), screening/stage_e_stats.py (holm_tier_a, the test's Holm),
++strategy/research/_d1f_decisions.py (holm, benjamini_hochberg); and against E.36's pipeline A copies:
++pipeline/search36.py (make_folds, EMBARGO: the purged and embargoed CV construction), pipeline/lab36.py
++(interval_set, uniqueness_weights: the AFML uniqueness toy example) and pipeline/select36.py (bh_holm,
++reference_thresholds; the protocol's P6 FDR report runs bh_holm at q = 0.10).
++
++Changes from E.33's file are marked `# E36 CHANGE` (module names lab33/search33/select33 -> lab36/search36/select36;
++N 838 -> 1038; the q = 0.10 hand check). Every published number is quoted with its source file (saved pages; sha256
++in reports/stage_e33_briefs/pages/LOG.md and the E.28/E.32 page logs, re-hashed in
++reports/stage_e36_briefs/work/B5iii_stats_repro.md) and the digits matched. A worked example that could not be
++obtained is not reconstructed (E.33 readings K10-K14 apply: reports/stage_e33_protocol_readings.md).
+ 
+-Run: uv run pytest -q reports/stage_e33_briefs/work/pipeline/tests/test_stats_repro33.py
++Run: uv run pytest -q -p no:cacheprovider reports/stage_e36_briefs/work/pipeline/tests/test_stats_repro36.py
+ """
+ from __future__ import annotations
+ 
+@@ -32,8 +37,8 @@
+     if _p not in sys.path:
+         sys.path.insert(0, _p)
+ 
+-import lab33  # noqa: E402
+-import search33  # noqa: E402
++import lab36  # noqa: E402  # E36 CHANGE: lab33 -> lab36
++import search36  # noqa: E402  # E36 CHANGE: search33 -> search36
+ 
+ from funnel.multiple_comparisons import (  # noqa: E402
+     deflated_sharpe_ratio,
+@@ -165,25 +170,46 @@
+     assert sorted(k for k, v in d1f.holm(BH_KEYS, alpha=0.05).items() if v["reject"]) == ["h01", "h02", "h03"]
+ 
+ 
+-def test_select33_bh_holm_helpers():
+-    """select33.bh_holm (ProofCoder's; select33.py sha256 1a7207f8... when written) on the paper's 15 p-values.
+-    It takes daily t values and uses p = 1 - Phi(t) (READING Q7), so each p enters as t = Phi^-1(1 - p); the
+-    paper's p = 1.000 enters as t = None (select33 gives such a configuration p = 1)."""
+-    import select33  # noqa: PLC0415  (imported here so the other reproductions run if select33 breaks)
++def _select36_results() -> list:
++    """select36.bh_holm takes daily t values and uses p = 1 - Phi(t) (READING E33:Q7), so each p enters as
++    t = Phi^-1(1 - p); the paper's p = 1.000 enters as t = None (select36 gives such a configuration p = 1)."""
++    norm = statistics.NormalDist()
++    return [{"config": k, "t": (None if p >= 1.0 else norm.inv_cdf(1.0 - p))} for k, p in BH_KEYS.items()]
++
++
++def test_select36_bh_holm_helpers():  # E36 CHANGE: select33 -> select36, N 838 -> 1038
++    """select36.bh_holm (SearchCoder's copy of select33, reports/stage_e36_briefs/work/reuse/REUSE.md) on the
++    paper's 15 p-values at the paper's q = 0.05."""
++    import select36  # noqa: PLC0415  (imported here so the other reproductions run if select36 breaks)
+ 
+     norm = statistics.NormalDist()
+-    results = [{"config": k, "t": (None if p >= 1.0 else norm.inv_cdf(1.0 - p))} for k, p in BH_KEYS.items()]
+-    out = select33.bh_holm(results, q=0.05)
++    out = select36.bh_holm(_select36_results(), q=0.05)
+     assert out["m"] == 15
+     for k, p in BH_KEYS.items():
+         assert out["p_values"][k] == pytest.approx(p, rel=1e-9, abs=1e-15)
+     assert out["bh_rejected"] == ["h01", "h02", "h03", "h04"]  # "we reject the four hypotheses"
+     assert out["holm_rejected"] == ["h01", "h02", "h03"]  # implied by Bonferroni = Hochberg = 3 (see above)
+-    ref = select33.reference_thresholds(15, 838)
++    ref = select36.reference_thresholds(15, 1038)
+     _matches(1.0 - norm.cdf(ref["bonferroni_holm_step1_m"]), 0.0033, 4)  # "0.05/15 = 0.0033"
+     assert sum(BH_KEYS[k] <= 1.0 - norm.cdf(ref["bonferroni_holm_step1_m"]) + 1e-15 for k in BH_KEYS) == 3
+ 
+ 
++def test_select36_bh_holm_at_protocol_q_0_10_hand_computed():  # E36 CHANGE: new hand check (not published)
++    """Protocol v1.1 P6 FDR report: "Benjamini-Hochberg at q = 0.10 over the 200 configurations' one-sided
++    p-values". The paper prints no q = 0.10 result; this is a HAND COMPUTATION on its 15 p-values, not a
++    reproduction. BH step-up: rank 9 has p(9) = 0.0459 <= 9/15 x 0.10 = 0.06 and no larger rank passes
++    (p(10) = 0.3240 > 10/15 x 0.10 = 0.0667), so 9 rejections. Holm: 0.0001 <= 0.10/15, 0.0004 <= 0.10/14,
++    0.0019 <= 0.10/13, then 0.0095 > 0.10/12 = 0.00833 stops: 3 rejections."""
++    import select36  # noqa: PLC0415
++
++    out = select36.bh_holm(_select36_results(), q=0.10)
++    assert out["q"] == 0.10
++    assert out["bh_rejected"] == [f"h{i:02d}" for i in range(1, 10)]
++    assert out["holm_rejected"] == ["h01", "h02", "h03"]
++    assert sorted(k for k, v in d1f.benjamini_hochberg(BH_KEYS, q=0.10).items() if v["reject"]) == [
++        f"h{i:02d}" for i in range(1, 10)]
++
++
+ # ------------------------------------------------------------------------------------------ PBO, CSCV --
+ # Bailey, Borwein, Lopez de Prado and Zhu (2017), "The Probability of Backtest Overfitting", J. Comp. Finance
+ # (author copy PAGES_M5A/bailey_borwein_ldp_zhu_2017_pbo.pdf; text in ...pdf.txt). Worked numbers:
+@@ -295,7 +321,7 @@
+ # 0.35714285714285715, 0.21428571428571427, 0.42857142857142855; after phi = [1, 2]: 0.45454545454545453,
+ # 0.2727272727272727, 0.2727272727272727; after phi = [1, 2, 0]: 0.32653061224489793, 0.3061224489795918,
+ # 0.36734693877551017. Each probability is the appended label's average uniqueness over the sum.
+-MIN = lab33.MIN_NS
++MIN = lab36.MIN_NS  # E36 CHANGE
+ TOY_ROWS = ((0, 3), (2, 4), (4, 6))  # [first row, last row + 1] of each label, one row = one minute
+ TOY_PUBLISHED = {
+     (1,): (0.35714285714285715, 0.21428571428571427, 0.42857142857142855),
+@@ -318,11 +344,11 @@
+ def _uniq(labels) -> np.ndarray:
+     starts = [TOY_ROWS[i][0] * MIN for i in labels]
+     ends = [TOY_ROWS[i][1] * MIN for i in labels]
+-    return lab33.uniqueness_weights(starts, ends)
++    return lab36.uniqueness_weights(starts, ends)  # E36 CHANGE
+ 
+ 
+-def test_afml_toy_average_uniqueness_with_lab33_weights():
+-    assert lab33.interval_set(0, 3 * MIN) == [0, 1, 2]  # a span ending on a minute mark meets 3 intervals
++def test_afml_toy_average_uniqueness_with_lab36_weights():  # E36 CHANGE: lab36
++    assert lab36.interval_set(0, 3 * MIN) == [0, 1, 2]  # a span ending on a minute mark meets 3 intervals
+     np.testing.assert_allclose(_uniq((0, 1, 2)), [5 / 6, 3 / 4, 1.0], rtol=0, atol=1e-15)
+ 
+ 
+@@ -340,7 +366,8 @@
+ # (1) t_j0 <= t_i0 <= t_j1, (2) t_j0 <= t_i1 <= t_j1 or (3) t_i0 <= t_j0 <= t_j1 <= t_i1; the embargo removes
+ # training labels with t_j1 <= t_i0 <= t_j1 + h by setting Y_j = f[[t_j0, t_j1 + h]] before purging; "A small
+ # value h ~ .01T ... often suffices". No numeric worked example exists in these sources: the test reproduces the
+-# construction on E.33's design (P6.1: K = 6 blocks 133 x 4, 132 x 2; h = 21 trade dates) and checks search33.
++# construction on the design of P6.1 (as E.32 P6.1: K = 6 blocks 133 x 4, 132 x 2; h = 21 trade dates; the same 796
++# OOF dates, P1.4) and checks search36 (E36 CHANGE: search33 -> search36).
+ def test_purge_embargo_source_quoted():
+     _source_has(PAGES_M5A / "lopezdeprado_2018_10reasons_jpm.pdf.txt", "SOLUTION #8: PURGING AND EMBARGOING",
+                 "suffices to prevent all leakage", "before purging")
+@@ -362,20 +389,20 @@
+     return keep
+ 
+ 
+-def test_search33_folds_equal_afml_purge_and_embargo_construction():
++def test_search36_folds_equal_afml_purge_and_embargo_construction():  # E36 CHANGE
+     dates = [(date(2021, 1, 1) + timedelta(days=k)).isoformat() for k in range(796)]
+-    folds = search33.make_folds(dates)
++    folds = search36.make_folds(dates)
+     assert [len(f.eval_dates) for f in folds] == [133, 133, 133, 133, 132, 132]
+     assert [len(f.train_dates) for f in folds] == [642, 642, 642, 642, 643, 664]
+     start = 0
+     for f in folds:
+         test = range(start, start + len(f.eval_dates))
+         assert f.eval_dates == tuple(dates[d] for d in test)
+-        assert list(f.train_dates) == [dates[d] for d in _afml_train(796, test, h=search33.EMBARGO)]
++        assert list(f.train_dates) == [dates[d] for d in _afml_train(796, test, h=search36.EMBARGO)]
+         # no purge is needed (labels end inside their own date) and nothing before the block is removed
+         assert _afml_train(796, test, h=0.0) == [d for d in range(796) if d not in test]
+         start += len(f.eval_dates)
+-    assert math.ceil(0.01 * 796) <= search33.EMBARGO  # h = 21 dates >= AFML's h ~ 0.01 T (8 dates)
++    assert math.ceil(0.01 * 796) <= search36.EMBARGO  # h = 21 dates >= AFML's h ~ 0.01 T (8 dates)
+ 
+ 
+ def test_statistics_module_population_conventions():

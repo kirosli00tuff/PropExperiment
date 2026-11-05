@@ -1,0 +1,402 @@
+--- a/reports/stage_e33_briefs/work/pipeline/tests/test_search33.py
++++ b/reports/stage_e36_briefs/work/pipeline/tests/test_search36.py
+@@ -1,6 +1,7 @@
+-"""Tests for search33 / run_search33 (Stage E.33 SearchCoder). Synthetic tables only.
+-
+-Run: uv run pytest -q reports/stage_e33_briefs/work/pipeline/tests/test_search33.py
++"""Tests for search36 / run_search36 (Stage E.36 SearchCoder; E.33's test_search33.py with protocol v1.1 0.4's
++substitutions, plus the 200 P7.1 ids and one runner end-to-end run). Synthetic tables only.
++
++Run: uv run pytest -q reports/stage_e36_briefs/work/pipeline/tests/test_search36.py
+ """
+ from __future__ import annotations
+ 
+@@ -25,19 +26,19 @@
+     if _p not in sys.path:
+         sys.path.insert(0, _p)
+ 
+-import search33 as s  # noqa: E402
+-import synth_search33 as g  # noqa: E402
++import search36 as s  # noqa: E402
++import synth_search36 as g  # noqa: E402
+ 
+ from screening.stage_e_verdict import moments  # noqa: E402
+ 
+ N_SMALL = 60
+-RUNNER = PIPE / "run_search33.py"
++RUNNER = PIPE / "run_search36.py"
+ 
+ 
+ # ---------------------------------------------------------------- fixtures
+ @pytest.fixture(scope="module")
+ def small_root(tmp_path_factory):
+-    root = tmp_path_factory.mktemp("search33_small")
++    root = tmp_path_factory.mktemp("search36_small")
+     g.write_tables(root, g.synth_dates(N_SMALL), ("F15", "T30"), seed=3, beta=2.0, excluded_every=13)
+     return root
+ 
+@@ -87,17 +88,41 @@
+ 
+ def test_config_ids_and_run_order():
+     ids = s.all_config_ids()
+-    assert len(ids) == 300 and len(set(ids)) == 300
+-    assert ids[:3] == ["E33-S5F15L001A", "E33-S5F15L001E", "E33-S5F15L010A"]
+-    assert ids[9] == "E33-S5F15G3200" and ids[10] == "E33-S5F30L001A" and ids[60] == "E33-S1F15L001A"
+-    cfg = s.parse_config_id("E33-S2T30G3200")
++    assert len(ids) == 200 and len(set(ids)) == 200
++    assert ids[:3] == ["E36-LF15L001A", "E36-LF15L001E", "E36-LF15L010A"]
++    assert ids[9] == "E36-LF15G3200" and ids[10] == "E36-LF30L001A" and ids[50] == "E36-CF15L001A"
++    cfg = s.parse_config_id("E36-PT30G3200")
+     assert (cfg.set_name, cfg.label, cfg.h, cfg.family, cfg.params) == (
+-        "S2", "T30", 30, "LGBM", {"depth": 3, "leaf_mult": 200})
+-    assert len(cfg.columns) == 26 and s.parse_config_id("E33A-S5F05L100E").params == {"C": 1.0, "rho": 0.5}
+-    assert len(s.FEATURE_COLUMNS) == 59 and len(s.SETS["S1"]) == 23
+-    for bad in ("E33-S6F15L001A", "E34-S5F15L001A", "E33-S5F15L001X", "E33-S5F15L001"):
++        "P", "T30", 30, "LGBM", {"depth": 3, "leaf_mult": 200})
++    assert len(cfg.columns) == 23 and s.parse_config_id("E36A-LF60L100E").params == {"C": 1.0, "rho": 0.5}
++    assert len(s.FEATURE_COLUMNS) == 43 and len(s.SETS["C"]) == 22
++    for bad in ("E36-XF15L001A", "E37-LF15L001A", "E36-LF15L001X", "E36-LF15L001", "E36-LF05L001A",
++                'E33-S5F15L001A', "E36-S5F15L001A"):  # an E.33 id, an E.33 set code
+         with pytest.raises(ValueError):
+             s.parse_config_id(bad)
++
++
++def test_200_ids_in_p71_order_and_the_43_columns():
++    """P7.1 / INTERFACE36 3.4: sets L, C, B, P; inside a set F15, F30, F60, T15, T30; inside a label the grid
++    order; 200 ids. INTERFACE36 2: the 43 columns in order and the four sets, built here independently."""
++    grid = ["L001A", "L001E", "L010A", "L010E", "L100A", "L100E", "G2050", "G2200", "G3050", "G3200"]
++    labels = {"F15": 15, "F30": 30, "F60": 60, "T15": 15, "T30": 30}
++    want = [f"E36-{st}{lab}{gp}" for st in ("L", "C", "B", "P") for lab in labels for gp in grid]
++    assert s.all_config_ids() == want and len(want) == 200 and want[-1] == "E36-PT30G3200"
++    assert s.all_config_ids("E36A") == ["E36A-" + c[4:] for c in want]
++    c = tuple(f"C_{j}" for j in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15))
++    l1 = tuple(f"L1_{j}" for j in range(1, 9))
++    l2 = tuple(f"L2_{j}" for j in range(1, 10))
++    f10 = tuple(f"F10_{j}" for j in range(1, 13))
++    assert s.FEATURE_COLUMNS == c + l1 + l2 + f10 and "C_14" not in s.FEATURE_COLUMNS
++    assert s.SETS == {"C": c + l1, "P": c + l2, "B": c + f10, "L": c + l1 + l2 + f10}
++    assert [len(s.SETS[k]) for k in ("C", "P", "B", "L")] == [22, 23, 26, 43]
++    for cid in want:
++        cfg = s.parse_config_id(cid)
++        assert cfg.h == labels[cfg.label] and cfg.columns == s.SETS[cfg.set_name] and cfg.prefix == "E36"
++        assert cfg.family == ("LOGIT" if cfg.grid[0] == "L" else "LGBM")
++    assert s.N_FEATURE_MINUTES == 263 and [s.grid_size(h) for h in (15, 30, 60)] == [263, 248, 218]
++    assert (s.SEED, s.N_OOF, s.EMBARGO, s.ENTRY_CAP) == (20261027, 796, 21, 20)
+ 
+ 
+ # ---------------------------------------------------------------- LOGIT is P5's objective
+@@ -214,7 +239,7 @@
+         return orig(est, X, y, w)
+ 
+     monkeypatch.setattr(s, "_fit_recorded", spy)
+-    s.fit_fold(s.parse_config_id("E33-S1F15L010A"), tables_f15, fold)
++    s.fit_fold(s.parse_config_id("E36-CF15L010A"), tables_f15, fold)
+     # the label table's per-date weights reach the fit unchanged (no cross-date renormalisation)
+     assert np.array_equal(seen["w"], tables_f15.lab["w"][m]) and np.array_equal(seen["y"], tables_f15.lab["y"][m])
+ 
+@@ -230,7 +255,7 @@
+         return real(data, *a, **kw)
+ 
+     monkeypatch.setattr(lightgbm, "Dataset", spy)
+-    s.fit_fold(s.parse_config_id("E33-S1F15G2050"), tables_f15, fold, threads=2)
++    s.fit_fold(s.parse_config_id("E36-CF15G2050"), tables_f15, fold, threads=2)
+     tr_dates, val_dates = s.inner_split(fold.train_dates)
+     ok = tables_f15.lab["row_ok"]
+     m_tr = s.date_mask(tables_f15, tr_dates) & ok
+@@ -257,7 +282,7 @@
+     return dataclasses.replace(tables, X=X, lab=lab)
+ 
+ 
+-@pytest.mark.parametrize("cid", ["E33-S5F15L001E", "E33-S5F15G3050"])
++@pytest.mark.parametrize("cid", ["E36-LF15L001E", "E36-LF15G3050"])
+ @pytest.mark.parametrize("k", [1, 3, 6])
+ def test_lt3_models_use_training_rows_only(tables_f15, cid, k):
+     """Scaler, calibrator, booster, mu_k and coefficients are identical when every row of the
+@@ -282,7 +307,7 @@
+ def test_lgbm_bins_from_inner_train_only(tables_f15):
+     """Changing inner-validation features (far outside the training range) changes no tree: the
+     validation Dataset shares the inner-training bins (reference=) and only steers the stopping point."""
+-    cfg = s.parse_config_id("E33-S5F15G3050")
++    cfg = s.parse_config_id("E36-LF15G3050")
+     fold = folds_of(tables_f15)[5]
+     _, val_dates = s.inner_split(fold.train_dates)
+     m0, _ = s.fit_lgbm(cfg, tables_f15, fold, threads=2)
+@@ -298,7 +323,7 @@
+ 
+ def test_lgbm_early_stopping_on_weighted_inner_block_loss(tables_f15):
+     import lightgbm as lgb
+-    cfg = s.parse_config_id("E33-S5F15G2050")
++    cfg = s.parse_config_id("E36-LF15G2050")
+     fold = folds_of(tables_f15)[0]
+     model, meta = s.fit_lgbm(cfg, tables_f15, fold, threads=2)
+     tr_dates, val_dates = s.inner_split(fold.train_dates)
+@@ -334,7 +359,7 @@
+     """G3200 on the small table cannot split after a few trees; LightGBM keeps evaluating the same
+     model. Repeated fits (several thread counts) must keep the same model and a best iteration that
+     exists."""
+-    cfg = s.parse_config_id("E33-S5F15G3200")
++    cfg = s.parse_config_id("E36-LF15G3200")
+     fold = folds_of(tables_f15)[0]
+     trees = set()
+     for thr in (4, 4, 3, 1, 4):
+@@ -345,7 +370,7 @@
+ 
+ 
+ # ---------------------------------------------------------------- persisted models reproduce the OOF p
+-@pytest.mark.parametrize("cid", ["E33-S3F15L100E", "E33-S3T30G2200"])
++@pytest.mark.parametrize("cid", ["E36-BF15L100E", "E36-BT30G2200"])
+ def test_fold_model_roundtrip_bit_for_bit(small_root, cid):
+     cfg = s.parse_config_id(cid)
+     res = s.run_fold(small_root, cid, 4, threads=2, expected_n=None)
+@@ -363,7 +388,7 @@
+     assert np.array_equal(s.predict_proba(model, X), pay["p"])
+     assert pay["p"].shape == (len(fold.eval_dates) * s.grid_size(cfg.h), 3)  # every grid minute
+     # a fresh process with another thread count reproduces the same bytes
+-    code = ("import sys,hashlib,numpy as np;sys.path[:0]=[%r,%r];import search33 as s;"
++    code = ("import sys,hashlib,numpy as np;sys.path[:0]=[%r,%r];import search36 as s;"
+             "t=s.load_tables(%r,%r,expected_n=None);f=s.make_folds(t.dates,expected_n=None)[3];"
+             "X=t.cols(%r)[s.date_mask(t,f.eval_dates)];m=s.load_fold_model(%r);"
+             "print(hashlib.sha256(np.ascontiguousarray(s.predict_proba(m,X,threads=3)).tobytes()).hexdigest())"
+@@ -442,14 +467,14 @@
+ def test_zero_trade_configuration_is_well_formed(small_root):
+     """C = 0.01 shrinks every coefficient to 0 on the small table: p = class priors, both EVs are the
+     (negative) cost-laden mean nets, so no trade. The series is all zeros, not a failure."""
+-    stats = run_config(small_root, "E33-S1F15L001E")
+-    daily = pd.read_parquet(s.config_dir(small_root, "E33-S1F15L001E") / "daily.parquet")
++    stats = run_config(small_root, "E36-CF15L001E")
++    daily = pd.read_parquet(s.config_dir(small_root, "E36-CF15L001E") / "daily.parquet")
+     assert stats["trade_count"] == 0 and (daily["X_D"] == 0).all() and not stats["failed"]
+     assert stats["mean_net_per_trade"] is None and stats["hit_rate"] is None and stats["t_stat"] is None
+     assert stats["moments"]["sd"] == 0.0 and stats["share_dates_with_trade"] == 0.0
+ 
+ 
+-@pytest.mark.parametrize("cid", ["E33-S5F15L100E", "E33-S5T30G3050"])
++@pytest.mark.parametrize("cid", ["E36-LF15L100E", "E36-LT30G3050"])
+ def test_end_to_end_determinism_and_series(tmp_path, cid):
+     roots = []
+     for name in ("a", "b"):
+@@ -500,7 +525,7 @@
+ def test_mid_sign_hit_rate_end_to_end(tmp_path):
+     dates = g.synth_dates(N_SMALL)
+     g.write_tables(tmp_path, dates, ("F15",), seed=31, beta=2.0, with_mid_move=True)
+-    cid = "E33-S5F15L100E"
++    cid = "E36-LF15L100E"
+     stats = run_config(tmp_path, cid)
+     trades = pd.read_parquet(s.config_dir(tmp_path, cid) / "trades.parquet")
+     ldir = tmp_path / "labels" / g.LABEL_SHA / "F15"
+@@ -537,7 +562,7 @@
+ 
+ def test_failed_fit_fails_the_configuration(tmp_path):
+     g.write_tables(tmp_path, g.synth_dates(N_SMALL), ("F15",), seed=8, no_class=1)
+-    cid = "E33-S1F15L010A"
++    cid = "E36-CF15L010A"
+     res = s.run_fold(tmp_path, cid, 2, expected_n=None)
+     assert res["status"] == "failed" and "class 1" in res["error"]
+     for k in (1, 3, 4, 5, 6):
+@@ -559,7 +584,7 @@
+ 
+ 
+ def test_runner_resume_after_killed_run_matches_uninterrupted(tmp_path):
+-    cid = "E33-S5F15G3200"
++    cid = "E36-LF15G3200"
+     ref, cut = tmp_path / "ref", tmp_path / "cut"
+     for root in (ref, cut):
+         g.write_tables(root, g.synth_dates(N_SMALL), ("F15",), seed=11, beta=2.0)
+@@ -584,7 +609,7 @@
+ 
+ def test_runner_skips_done_folds_and_fails_twice_interrupted_fold(tmp_path):
+     g.write_tables(tmp_path, g.synth_dates(N_SMALL), ("F15",), seed=12, beta=2.0)
+-    cid, cid2 = "E33-S1F15L001A", "E33-S1F15L100A"
++    cid, cid2 = "E36-CF15L001A", "E36-CF15L100A"
+     s.run_fold(tmp_path, cid, 1, expected_n=None)
+     before = s.fold_paths(tmp_path, cid, 1)["npz"].stat().st_mtime_ns
+     s.fold_paths(tmp_path, cid2, 3)["npz"].parent.mkdir(parents=True)
+@@ -604,7 +629,7 @@
+ 
+ def test_guard_consulted_for_derived_roots(tmp_path, monkeypatch):
+     assert s.guard_for(tmp_path) is None
+-    assert s.guard_for(s.DERIVED_E33 / "proofs" / "seed1").__name__ == "guard33"
++    assert s.guard_for(s.DERIVED_E36 / "proofs" / "seed1").__name__ == "guard36"
+     dates = g.synth_dates(N_SMALL)
+     g.write_tables(tmp_path, dates, ("F15",), seed=21)
+     link = tmp_path / "labels" / g.LABEL_SHA / "F15" / f"{dates[5]}.parquet"
+@@ -636,17 +661,17 @@
+ def test_runner_refuses_real_root_without_registration():
+     if not s.REPO.exists():
+         pytest.skip("no repo")
+-    import run_search33 as rs
++    import run_search36 as rs
+     real = rs.REAL_ROOT
+     if not real.exists():
+         pytest.skip("real DERIVED root not created yet")
+-    r = subprocess.run([sys.executable, str(RUNNER), "--root", str(real), "--ids", "E33-S5F15L001A"],
++    r = subprocess.run([sys.executable, str(RUNNER), "--root", str(real), "--ids", "E36-LF15L001A"],
+                        cwd=s.REPO, capture_output=True, text=True)
+     assert r.returncode != 0 and "refused" in (r.stderr + r.stdout)
+ 
+ 
+ # ---------------------------------------------------------------- review fixes SF1-SF4
+-SF3_CID = "E33-S1F15L010A"
++SF3_CID = "E36-CF15L010A"
+ 
+ 
+ def _wait_for(path, timeout=60.0):
+@@ -673,16 +698,16 @@
+ 
+ 
+ def _args(root, cid, procs=2):
+-    import run_search33 as rs
++    import run_search36 as rs
+     return rs, rs.parse_args(["--root", str(root), "--ids", cid, "--max-procs", str(procs), "--expected-n", "0",
+                               "--no-window-pause"])
+ 
+ 
+ def test_sf1_markers_carry_pipeline_sha_and_stale_ones_are_refused(tmp_path, monkeypatch):
+     names = {p.name for p in s.pipeline_files()}
+-    assert {"search33.py", "run_search33.py", "guard33.py"} <= names and "synth_search33.py" not in names
++    assert {"search36.py", "run_search36.py", "guard36.py"} <= names and "synth_search36.py" not in names
+     g.write_tables(tmp_path, g.synth_dates(N_SMALL), ("F15",), seed=41, beta=2.0)
+-    cid = "E33-S1F15L100A"
++    cid = "E36-CF15L100A"
+     stats = run_config(tmp_path, cid)
+     base = s.config_dir(tmp_path, cid)
+     for marker in [base / "DONE"] + [s.fold_paths(tmp_path, cid, k)["done"] for k in range(1, 7)]:
+@@ -702,7 +727,7 @@
+ 
+ def test_sf1_runner_refuses_stale_markers_with_rc6(tmp_path):
+     g.write_tables(tmp_path, g.synth_dates(N_SMALL), ("F15",), seed=42)
+-    cid = "E33-S1F15L001A"
++    cid = "E36-CF15L001A"
+     s.config_dir(tmp_path, cid).mkdir(parents=True)
+     s.atomic_write_json(s.fold_paths(tmp_path, cid, 1)["done"], {"pipeline_sha": "f" * 64})
+     r = _runner(tmp_path, [cid])
+@@ -713,7 +738,7 @@
+ def test_sf1_changed_tables_are_refused_at_finalize(tmp_path):
+     dates = g.synth_dates(N_SMALL)
+     g.write_tables(tmp_path, dates, ("F15",), seed=43, beta=2.0)
+-    cid = "E33-S1F15L010E"
++    cid = "E36-CF15L010E"
+     for k in range(1, 7):
+         assert s.run_fold(tmp_path, cid, k, expected_n=None)["status"] == "done"
+     path = tmp_path / "labels" / g.LABEL_SHA / "F15" / f"{dates[3]}.parquet"
+@@ -746,18 +771,18 @@
+ 
+     monkeypatch.setattr(s, "atomic_write_bytes", eio)
+     with pytest.raises(OSError):
+-        s.run_fold(sf2_root, "E33-S1F15L001A", 1, expected_n=None)
+-    assert _no_failed_marker(sf2_root, "E33-S1F15L001A", 1)
++        s.run_fold(sf2_root, "E36-CF15L001A", 1, expected_n=None)
++    assert _no_failed_marker(sf2_root, "E36-CF15L001A", 1)
+ 
+ 
+ def test_sf2_code_bug_and_load_error_propagate(sf2_root, monkeypatch):
+     with pytest.raises(ValueError, match="OOF dates"):  # load/validation error: not a failed fit
+-        s.run_fold(sf2_root, "E33-S1F15L001A", 1, expected_n=796)
+-    assert _no_failed_marker(sf2_root, "E33-S1F15L001A", 1)
++        s.run_fold(sf2_root, "E36-CF15L001A", 1, expected_n=796)
++    assert _no_failed_marker(sf2_root, "E36-CF15L001A", 1)
+     monkeypatch.setattr(s, "fit_lgbm", lambda *a, **k: (_ for _ in ()).throw(TypeError("injected bug")))
+     with pytest.raises(TypeError):
+-        s.run_fold(sf2_root, "E33-S1F15G2050", 1, expected_n=None)
+-    assert _no_failed_marker(sf2_root, "E33-S1F15G2050", 1)
++        s.run_fold(sf2_root, "E36-CF15G2050", 1, expected_n=None)
++    assert _no_failed_marker(sf2_root, "E36-CF15G2050", 1)
+ 
+ 
+ def test_sf2_lightgbm_errors_classified(sf2_root, monkeypatch):
+@@ -765,33 +790,33 @@
+     monkeypatch.setattr(lightgbm, "train", lambda *a, **k: (_ for _ in ()).throw(
+         lightgbm.basic.LightGBMError("std::bad_alloc")))
+     with pytest.raises(MemoryError):  # out of memory inside LightGBM: an interruption
+-        s.run_fold(sf2_root, "E33-S1F15G2050", 2, expected_n=None)
+-    assert _no_failed_marker(sf2_root, "E33-S1F15G2050", 2)
++        s.run_fold(sf2_root, "E36-CF15G2050", 2, expected_n=None)
++    assert _no_failed_marker(sf2_root, "E36-CF15G2050", 2)
+     monkeypatch.setattr(lightgbm, "train", lambda *a, **k: (_ for _ in ()).throw(
+         lightgbm.basic.LightGBMError("Check failed: numerical")))
+-    res = s.run_fold(sf2_root, "E33-S1F15G2050", 3, expected_n=None)
+-    assert res["status"] == "failed" and s.fold_state(sf2_root, "E33-S1F15G2050", 3) == "failed"
++    res = s.run_fold(sf2_root, "E36-CF15G2050", 3, expected_n=None)
++    assert res["status"] == "failed" and s.fold_state(sf2_root, "E36-CF15G2050", 3) == "failed"
+ 
+ 
+ def test_sf2_fit_errors_and_nonfinite_probabilities_fail(sf2_root, monkeypatch):
+     import sklearn.linear_model
+     monkeypatch.setattr(sklearn.linear_model.LogisticRegression, "fit",
+                         lambda *a, **k: (_ for _ in ()).throw(ValueError("solver failed (injected)")))
+-    res = s.run_fold(sf2_root, "E33-S1F15L001A", 4, expected_n=None)
++    res = s.run_fold(sf2_root, "E36-CF15L001A", 4, expected_n=None)
+     assert res["status"] == "failed" and "LogisticRegression.fit" in res["error"]
+     monkeypatch.undo()
+     monkeypatch.setattr(s, "predict_proba", lambda model, X, threads=1: np.full((len(X), 3), np.nan))
+-    res = s.run_fold(sf2_root, "E33-S1F15L001A", 5, expected_n=None)
++    res = s.run_fold(sf2_root, "E36-CF15L001A", 5, expected_n=None)
+     assert res["status"] == "failed" and "non-finite" in res["error"]
+-    failed = json.loads(s.fold_paths(sf2_root, "E33-S1F15L001A", 5)["failed"].read_text())
++    failed = json.loads(s.fold_paths(sf2_root, "E36-CF15L001A", 5)["failed"].read_text())
+     assert failed["pipeline_sha"] == s.PIPELINE_SHA
+ 
+ 
+ def test_sf2_runner_stops_on_code_bug_without_failing(sf2_root):
+-    rs, args = _args(sf2_root, "E33-S1F15L001E", procs=1)
+-    rc = rs.run_search(sf2_root, ["E33-S1F15L001E"], args, fold_fn=typeerror_fold_fn)
+-    assert rc == 5 and s.fold_state(sf2_root, "E33-S1F15L001E", 1) == "pending"
+-    assert not (s.config_dir(sf2_root, "E33-S1F15L001E") / "DONE").exists()
++    rs, args = _args(sf2_root, "E36-CF15L001E", procs=1)
++    rc = rs.run_search(sf2_root, ["E36-CF15L001E"], args, fold_fn=typeerror_fold_fn)
++    assert rc == 5 and s.fold_state(sf2_root, "E36-CF15L001E", 1) == "pending"
++    assert not (s.config_dir(sf2_root, "E36-CF15L001E") / "DONE").exists()
+ 
+ 
+ def test_sf3_dead_worker_charges_only_its_own_fold(tmp_path):
+@@ -810,12 +835,12 @@
+ def test_sf4_fold_killed_while_loading_is_charged(tmp_path):
+     dates = g.synth_dates(N_SMALL)
+     g.write_tables(tmp_path, dates, ("F15",), seed=46)
+-    cid = "E33-S1F15L001A"
++    cid = "E36-CF15L001A"
+     feat = tmp_path / "features" / g.FEAT_SHA / f"{dates[30]}.parquet"
+     keep = feat.with_name("keep.bin")
+     feat.rename(keep)
+     os.mkfifo(feat)  # reading it blocks: the worker is stuck inside load_tables
+-    code = (f"import sys; sys.path[:0] = [{str(PIPE)!r}]; import search33 as s; "
++    code = (f"import sys; sys.path[:0] = [{str(PIPE)!r}]; import search36 as s; "
+             f"s.run_fold({str(tmp_path)!r}, {cid!r}, 1, expected_n=None)")
+     proc = subprocess.Popen([sys.executable, "-c", code], cwd=s.REPO, start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+@@ -832,3 +857,35 @@
+     s._TABLE_CACHE.clear()
+     assert s.run_fold(tmp_path, cid, 1, expected_n=None)["status"] == "done"
+     assert s.read_attempts(tmp_path, cid, 1) == 2
++
++
++# ---------------------------------------------------------------- E.36: one configuration end to end (runner CLI)
++def test_runner_end_to_end_one_configuration(tmp_path):
++    """One configuration through the runner CLI on a tiny synthetic tree under a scratch root: the six folds, the
++    INTERFACE36 3.3 outputs and markers, the run manifest (nice 10, single-thread BLAS) and a no-op rerun."""
++    root = tmp_path / "e2e"
++    dates = g.synth_dates(N_SMALL)
++    g.write_tables(root, dates, ("F15",), seed=51, beta=2.0, excluded_every=13)
++    cid = "E36-LF15L100E"
++    r = _runner(root, [cid], "--max-procs", "2")
++    assert r.returncode == 0, r.stderr[-2000:]
++    base = s.config_dir(root, cid)
++    done = json.loads((base / "DONE").read_text())
++    assert done["status"] == "ok" and done["pipeline_sha"] == s.PIPELINE_SHA
++    assert all(s.fold_state(root, cid, k) == "done" and s.read_attempts(root, cid, k) == 1 for k in range(1, 7))
++    stats = json.loads((base / "stats.json").read_text())
++    daily, trades = pd.read_parquet(base / "daily.parquet"), pd.read_parquet(base / "trades.parquet")
++    assert (stats["config"], stats["set"], stats["label"], stats["h"], stats["family"]) == (
++        cid, "L", "F15", 15, "LOGIT")
++    assert stats["params"] == {"C": 1.0, "rho": 0.5} and stats["seed"] == 20261027 and not stats["failed"]
++    assert list(daily["date"]) == dates and stats["n_dates"] == N_SMALL
++    assert stats["moments"] == moments(daily["X_D"].tolist()) and stats["trade_count"] == len(trades) > 0
++    assert sum(v["n_dates"] for v in stats["vol_terciles"].values()) == N_SMALL
++    for name in ("daily", "trades", "not_made"):
++        assert done[f"{name}_sha256"] == s.sha256_file(base / f"{name}.parquet")
++    manifest = json.loads(sorted((root / "search" / "_logs").glob("run_*.json"))[0].read_text())
++    assert manifest["ids"] == [cid] and manifest["seed"] == s.SEED and manifest["nice"] >= 10
++    assert manifest["rc"] == 0 and manifest["expected_n"] is None
++    assert manifest["env"] == {v: "1" for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
++    r2 = _runner(root, [cid])
++    assert r2.returncode == 0 and "0 fold tasks" in r2.stderr

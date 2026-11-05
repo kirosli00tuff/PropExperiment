@@ -1,0 +1,68 @@
+--- reports/stage_e34_zl_protocol.md	2026-10-29 15:47:35.386340427 -0700
++++ reports/stage_e34_zl_protocol_v1.1.md	2026-10-29 16:51:19.693514818 -0700
+@@ -1,18 +1,25 @@
+ # Stage E.34 frozen discovery protocol: the ZL program (F10 order-book state and F09 soy-complex lead-lag into ZL)
+ 
+-Status: FROZEN v1.0 (2026-10-29, lead Opus 5.5 max, session 3). Review rounds: MathReviewer (Part M) and
++Status: FROZEN v1.1 (2026-10-29, Stage E.36 lead Opus 5.5 max): v1.0 (2026-10-29, E.34 lead Opus 5.5 max,
++session 3) plus the P9.4 amendment and the status lines of docs/DECISIONS.md V58, nothing else
++(reports/stage_e36_briefs/protocol_v1.1.diff). v1.0's review rounds: MathReviewer (Part M) and
+ ProtocolReviewer on v0.1; every BLOCKING and SHOULD FIX item fixed in v0.2; FixVerifier on v0.2 (PASS WITH FIXES);
+ its 4 SHOULD FIX and 7 NOTE items applied in v1.0 in its own wording (all Fable xhigh, models confirmed from the
+ transcripts). Each change and its review item: reports/stage_e34_briefs/review/FixLog.md.
+-The frozen version carries its sha256 in reports/stage_e34_zl_protocol.sha256 and in reports/E.34_RETURN.md; any
+-later edit voids the freeze. NOT REGISTERED. Registration belongs to the run stage, after the user decides:
+-- E.32b-D2: give ZL's single sealed read to this program;
+-- E.32b-D3: admit a discovery search judged by the power rule instead of V31's cost gate (P10, K0);
+-- E.32-D2: the test DSR variance rule (P9.4);
++v1.1 carries its sha256 in reports/stage_e36_zl_protocol_v1.1.sha256; v1.0 (reports/stage_e34_zl_protocol.md)
++keeps its sha256 in reports/stage_e34_zl_protocol.sha256 and in reports/E.34_RETURN.md; any later edit voids the
++freeze. NOT REGISTERED at this writing; Stage E.36 registers it. The user decided the four items on 2026-10-29
++(V58):
++- E.32b-D2: give ZL's single sealed read to this program. Decided: yes (V58 item 1);
++- E.32b-D3: admit a discovery search judged by the power rule instead of V31's cost gate (P10, K0). Decided: yes,
++  for this program only; K0 does not fire (V58 item 2);
++- E.32-D2: the test DSR variance rule (P9.4). Decided: amended; at the test the program DSR uses
++  V = 1/(T_test - 1) (V58 item 3; P9.3, P9.4);
+ - OC-5, the reading of V43 (ProtocolReview S10): that S_crush and S_prop, built from bar leaders and ZL's book
+   context and traded against ZL's book, run as ML under V43 (option A, this text). Otherwise option B (12 F09 rules
+   under V28 beside ML for F10, E.32b recs 4.5(b); M2 (f)'s rules variant on the grid of L.c, without M2's 12:50 CT
+-  cap, MathReview S3) is registered instead, as an amendment, and P7 is recomputed at N_before + 62.
++  cap, MathReview S3) is registered instead, as an amendment, and P7 is recomputed at N_before + 62. Decided:
++  option A, as written; all 200 configurations run as ML under V43 (V58 item 4).
+ 
+ The run stage runs this protocol unchanged on owned data of 2020-12-01..2024-02-29. If the stop rules allow it and
+ the user has decided the items above, it then reads the sealed window once. Nothing here was chosen by looking at an
+@@ -581,14 +588,18 @@
+ 
+ ### P9.3 One read and the pass bar
+ As E.32 P9 (lines 807-815): the frozen pipeline runs once over the test window and computes the Tier A and Tier B
+-daily series (Topstep, market, L = 1 s). It applies (1) the program verdict as coded in screening/stage_e_verdict.py
+-(Holm at K = 9 per V14 b; DSR > 0.95 at the registered N with V14 c's variance; daily t > 3.0; CSCV PBO < 0.5), and
+-(2) DSR > 0.95 at the same N with V = 1/(T_test - 1). A Tier A configuration passes only if both pass; it then reads
++daily series (Topstep, market, L = 1 s). It applies (1) the program verdict of screening/stage_e_verdict.py (Holm
++at K = 9 per V14 b; DSR > 0.95 at the registered N with V = 1/(T_test - 1), amended from V14 c's variance by
++E.32-D2, P9.4; daily t > 3.0; CSCV PBO < 0.5), and (2) DSR > 0.95 at the same N with V = 1/(T_test - 1). The test
++stage implements the amended variance in its verdict call and tests it before the read. A Tier A configuration
++passes only if both pass; it then reads
+ "edge candidate, composite pending" (V14 a), never "edge". Holm never binds before the DSR (M4 e: z at most 2.90
+ against b_test's t of 4.86 or more, unless the bootstrap SE exceeds the iid SE by more than 1.67 x). No re-run: a bug
+ found after the read voids the test; the window is spent.
+ 
+-### P9.4 E.32-D2: the test DSR variance (a user decision before registration)
++### P9.4 E.32-D2: the test DSR variance (decided 2026-10-29: amended; V58 item 3)
++At the test, the program DSR uses V = 1/(T_test - 1) in place of V14 (c)'s variance. Holm at K = 9, the daily
++t > 3.0, CSCV PBO < 0.5 and check (2) are unchanged. The reason, as E.34 stated it before the decision:
+ As coded, V14 (c) takes the population variance of the tested Sharpes (Tier A if two or more, else Tier A and Tier B).
+ Beside null companions, no true Sharpe can pass: SR0 is 1.633 x the member's Sharpe with one null at N 1038 and 1.539 x
+ with two (M4 f). M4's synthetic simulation at N 838 (4,000 replications; N 1138 is 0.00-0.04 lower):
+@@ -602,7 +613,8 @@
+ 
+ Amending makes the program DSR equal check (2); it cannot loosen the bar below check (2), and Holm, t and PBO are
+ unchanged. Every power figure in P7.2 assumes the amendment, or at least two real finalists of similar true Sharpe;
+-unamended, they are upper bounds. Recommendation in E.34_RETURN section 7: amend for this test.
++unamended, they would have been upper bounds. Recommendation in E.34_RETURN section 7: amend for this test;
++adopted by the user (V58 item 3).
+ 
+ ### P9.5 Regime differences named before any outcome
+ The oil-share regime (renewable diesel: discovery inside the high-oil-share regime, the test before it), the 2020

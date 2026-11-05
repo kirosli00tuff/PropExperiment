@@ -1,0 +1,343 @@
+--- a/reports/stage_e33_briefs/work/pipeline/search33.py
++++ b/reports/stage_e36_briefs/work/pipeline/search36.py
+@@ -1,12 +1,14 @@
+-"""Stage E.33 pipeline A search engine (SearchCoder).
++"""Stage E.36 pipeline A search engine (SearchCoder): E.33's frozen search33.py (sha256 a7d30b2a...) with
++protocol v1.1 0.4's mirror substitutions only (reports/stage_e36_briefs/work/reuse/REUSE.md).
+ 
+ One configuration (feature set, label, grid point) -> six P6.1 folds with P5's models, P3.5's EV rule,
+-P3.8's simulation and P6.2's statistics, written per INTERFACE.md 4.3 under <root>/search/<config_id>/.
++P3.8's simulation and P6.2's statistics, written per INTERFACE36.md 3.3 under <root>/search/<config_id>/.
+ <root> is the real DERIVED tree or a synthetic proof tree (DERIVED/proofs/seed<s>/): the engine reads
+-features and labels only through the INTERFACE.md 4.1 and 4.2 schemas.
+-
+-Protocol: reports/stage_e32_discovery_protocol.md (sha256 c4ffb9d7...), cited P<n>. Readings are marked
+-`# READING S<n>` and logged in reports/stage_e33_briefs/work/SearchCoder_readings.md.
++features and labels only through the INTERFACE36.md 3.1 and 3.2 schemas.
++
++Protocol: reports/stage_e34_zl_protocol_v1.1.md; its "as E.32" rules read reports/stage_e32_discovery_protocol.md
++(sha256 c4ffb9d7...) after 0.4's substitutions, cited P<n>. E.33's readings are marked `# READING E33:S<n>`
++(reports/stage_e33_protocol_readings.md); new ones are logged in reports/stage_e36_briefs/work/SearchCoder_readings.md.
+ """
+ from __future__ import annotations
+ 
+@@ -38,7 +40,7 @@
+ FOLD_SIZES_796 = (133, 133, 133, 133, 132, 132)
+ TRAIN_DATES_796 = (642, 642, 642, 642, 643, 664)
+ ENTRY_CAP = 20
+-N_FEATURE_MINUTES = 273
++N_FEATURE_MINUTES = 263  # INTERFACE36 2/3.1: i = 0..262 (the shortest horizon is 15; no F05)
+ DATE_MIN, DATE_MAX = "2020-12-01", "2024-02-29"  # P1.4 universe; nothing on or after 2024-03-01 (P1.2)
+ CLASSES = (-1, 0, 1)
+ 
+@@ -46,27 +48,28 @@
+ LGBM_ROUNDS, LGBM_STOP, INNER_VAL_PCT = 500, 50, 15
+ CAL_C, CAL_MAX_ITER, CAL_TOL = 1e4, 1000, 1e-6
+ 
+-_FAMILIES = (("C", 15), ("F1", 8), ("F2", 11), ("F3", 12), ("F4", 13))
+-FEATURE_COLUMNS = tuple(f"{fam}_{j}" for fam, n in _FAMILIES for j in range(1, n + 1))
+-_FAM_COLS = {fam: tuple(f"{fam}_{j}" for j in range(1, n + 1)) for fam, n in _FAMILIES}
+-SETS = {"S1": _FAM_COLS["C"] + _FAM_COLS["F1"], "S2": _FAM_COLS["C"] + _FAM_COLS["F2"],
+-        "S3": _FAM_COLS["C"] + _FAM_COLS["F3"], "S4": _FAM_COLS["C"] + _FAM_COLS["F4"],
+-        "S5": FEATURE_COLUMNS}
+-LABEL_H = {"F05": 5, "F15": 15, "F30": 30, "F60": 60, "T15": 15, "T30": 30}
++# INTERFACE36 2: C (14; C.14 does not exist), F09c -> L1 (8), F09p -> L2 (9), F10 (12): the 43 S_pool columns
++_FAMILIES = (("C", (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15)), ("L1", (1, 2, 3, 4, 5, 6, 7, 8)),
++             ("L2", (1, 2, 3, 4, 5, 6, 7, 8, 9)), ("F10", (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)))
++FEATURE_COLUMNS = tuple(f"{fam}_{j}" for fam, idx in _FAMILIES for j in idx)
++_FAM_COLS = {fam: tuple(f"{fam}_{j}" for j in idx) for fam, idx in _FAMILIES}
++SETS = {"C": _FAM_COLS["C"] + _FAM_COLS["L1"], "P": _FAM_COLS["C"] + _FAM_COLS["L2"],
++        "B": _FAM_COLS["C"] + _FAM_COLS["F10"], "L": FEATURE_COLUMNS}
++LABEL_H = {"F15": 15, "F30": 30, "F60": 60, "T15": 15, "T30": 30}
+ GRID = {"L001A": ("LOGIT", {"C": 0.01, "rho": 0.0}), "L001E": ("LOGIT", {"C": 0.01, "rho": 0.5}),
+         "L010A": ("LOGIT", {"C": 0.1, "rho": 0.0}), "L010E": ("LOGIT", {"C": 0.1, "rho": 0.5}),
+         "L100A": ("LOGIT", {"C": 1.0, "rho": 0.0}), "L100E": ("LOGIT", {"C": 1.0, "rho": 0.5}),
+         "G2050": ("LGBM", {"depth": 2, "leaf_mult": 50}), "G2200": ("LGBM", {"depth": 2, "leaf_mult": 200}),
+         "G3050": ("LGBM", {"depth": 3, "leaf_mult": 50}), "G3200": ("LGBM", {"depth": 3, "leaf_mult": 200})}
+-SET_ORDER = ("S5", "S1", "S3", "S2", "S4")          # P5 run order
+-LABEL_ORDER = ("F15", "F30", "F05", "F60", "T15", "T30")
++SET_ORDER = ("L", "C", "B", "P")                    # P7.1 run order: S_pool, S_crush, S_book, S_prop
++LABEL_ORDER = ("F15", "F30", "F60", "T15", "T30")
+ GRID_ORDER = tuple(GRID)                              # P7.1 order
+-ID_PREFIXES = ("E33", "E33A")                         # P7.1; E33A = P4.1 LT7 re-registration
++ID_PREFIXES = ("E36", "E36A")                         # P7.1; E36A = P4.1 LT7 re-registration
+ 
+ SIDE_FIELDS = ("made", "net", "entry_ns", "exit_ns", "flags")
+ LABEL_COLUMNS = ("i", "t_ns", "entry_ok", "row_ok", "y", "n_long", "n_short", "w", "span_end_ns") + tuple(
+     f"{s}_{f}" for s in ("long", "short") for f in SIDE_FIELDS)
+-OPTIONAL_LABEL_COLUMNS = ("mid_move",)  # READING S8: reported-only mid-sign hit rate needs it
++OPTIONAL_LABEL_COLUMNS = ("mid_move",)  # READING E33:S8: reported-only mid-sign hit rate needs it
+ 
+ 
+ class FitError(RuntimeError):
+@@ -81,10 +84,10 @@
+ 
+ 
+ def pipeline_files() -> list:
+-    """search33.py, run_search33.py and every pipeline/ module they import, transitively (SF1)."""
++    """search36.py, run_search36.py and every pipeline/ module they import, transitively (SF1)."""
+     import ast
+     seen: dict = {}
+-    todo = ["search33", "run_search33"]
++    todo = ["search36", "run_search36"]
+     while todo:
+         name = todo.pop()
+         path = PIPE_DIR / f"{name}.py"
+@@ -125,22 +128,22 @@
+ 
+ def parse_config_id(cid: str) -> Config:
+     prefix, _, body = cid.partition("-")
+-    if prefix not in ID_PREFIXES or len(body) != 10:
++    if prefix not in ID_PREFIXES or len(body) != 9:
+         raise ValueError(f"not a P7.1 id: {cid!r}")
+-    set_name, label, grid = body[:2], body[2:5], body[5:]
++    set_name, label, grid = body[:1], body[1:4], body[4:]
+     if set_name not in SETS or label not in LABEL_H or grid not in GRID:
+         raise ValueError(f"not a P7.1 id: {cid!r}")
+     family, params = GRID[grid]
+     return Config(cid, prefix, set_name, label, grid, LABEL_H[label], family, dict(params), SETS[set_name])
+ 
+ 
+-def all_config_ids(prefix: str = "E33") -> list[str]:
+-    """The 300 P7.1 ids in P5's run order (set, label, grid)."""
++def all_config_ids(prefix: str = "E36") -> list[str]:
++    """The 200 P7.1 ids in P7.1's run order (set, label, grid)."""
+     return [f"{prefix}-{s}{lab}{g}" for s in SET_ORDER for lab in LABEL_ORDER for g in GRID_ORDER]
+ 
+ 
+ def grid_size(h: int) -> int:
+-    """|G_h(D)|: minutes i = 0..277-h (INTERFACE 3)."""
++    """|G_h(D)|: minutes i = 0..277-h (INTERFACE36 2)."""
+     return 278 - h
+ 
+ 
+@@ -179,7 +182,7 @@
+     return folds
+ 
+ 
+-# ---------------------------------------------------------------- tables (INTERFACE 4.1, 4.2)
++# ---------------------------------------------------------------- tables (INTERFACE36 3.1, 3.2)
+ @dataclass
+ class Tables:
+     dates: tuple
+@@ -190,9 +193,9 @@
+     date_idx: np.ndarray
+     i: np.ndarray
+     t_ns: np.ndarray
+-    X: np.ndarray          # all 59 FEATURE_COLUMNS, rows = label grid rows
++    X: np.ndarray          # all 43 FEATURE_COLUMNS, rows = label grid rows
+     lab: dict              # label columns (LABEL_COLUMNS minus i, t_ns; plus optional ones present)
+-    sigma_zm: np.ndarray   # per OOF date (P8 G5 d)
++    sigma_zl: np.ndarray   # per OOF date (P8 G5 d)
+     fingerprint: str = ""  # sha256 over every table file read (SF1)
+ 
+     def cols(self, columns) -> np.ndarray:
+@@ -208,24 +211,24 @@
+         return path
+     subs = sorted(p for p in parent.iterdir() if p.is_dir() and len(p.name) == 12
+                   and all(c in "0123456789abcdef" for c in p.name))
+-    if len(subs) != 1:  # READING S9: never guess between code versions
++    if len(subs) != 1:  # READING E33:S9: never guess between code versions
+         raise ValueError(f"{parent}: {len(subs)} code_sha12 folders; pass the sha explicitly")
+     return subs[0]
+ 
+ 
+-DERIVED_E33 = Path("/mnt/large-storage/market_data/PropExperiment/derived/e33")
++DERIVED_E36 = Path("/mnt/large-storage/market_data/PropExperiment/derived/e36")
+ 
+ 
+ def guard_for(root):
+-    """guard33 (P1.2) for roots inside the E.33 DERIVED tree (real and proof tables); None for synthetic
++    """guard36 (P1.2) for roots inside the E.36 DERIVED tree (real and proof tables); None for synthetic
+     roots elsewhere (tests, scratch), which hold no real data and which the guard's allowlist refuses
+-    by design. READING S12."""
++    by design. READING E33:S12."""
+     try:
+-        Path(root).resolve().relative_to(DERIVED_E33.resolve())
++        Path(root).resolve().relative_to(DERIVED_E36.resolve())
+     except ValueError:
+         return None
+-    import guard33  # pipeline A (DataCoder)
+-    return guard33
++    import guard36  # pipeline A (DataCoder36)
++    return guard36
+ 
+ 
+ def _date_files(folder: Path) -> list[str]:
+@@ -260,7 +263,7 @@
+ 
+ def load_tables(root, label: str, feat_sha: str | None = None, label_sha: str | None = None,
+                 expected_n: int | None = N_OOF) -> Tables:
+-    """Features gathered at the label's grid rows, label fields and sigma_ZM(D); cached per process."""
++    """Features gathered at the label's grid rows, label fields and sigma_ZL(D); cached per process."""
+     root = Path(root)
+     fdir = resolve_sha_dir(root / "features", feat_sha)
+     ldir = resolve_sha_dir(root / "labels", label_sha) / label
+@@ -275,7 +278,7 @@
+         raise ValueError(f"{len(dates)} OOF dates, expected {expected_n}")
+     _check_dates(dates)
+     guard = guard_for(root)
+-    if guard is not None:  # READING S12: folders once (15 ms a call), dates each, symlinked files each
++    if guard is not None:  # READING E33:S12: folders once (15 ms a call), dates each, symlinked files each
+         for folder in (fdir, ldir, fdir / "_day"):
+             guard.check_path(folder)
+     gs = grid_size(h)
+@@ -283,7 +286,7 @@
+     parts_x, parts_t, parts_lab = [], [], []
+     for d in dates:
+         if guard is not None:
+-            guard.check_date(d, where="search33")
++            guard.check_date(d, where="search36")
+             for path in (fdir / f"{d}.parquet", ldir / f"{d}.parquet", fdir / "_day" / f"{d}.json"):
+                 if path.is_symlink():
+                     guard.check_path(path)
+@@ -291,7 +294,7 @@
+                              ("date", "i", "t_ns") + FEATURE_COLUMNS)
+         order = np.argsort(feat["i"], kind="stable")
+         if not np.array_equal(feat["i"][order], np.arange(N_FEATURE_MINUTES)):
+-            raise ValueError(f"{d}: feature minutes are not 0..272")
++            raise ValueError(f"{d}: feature minutes are not 0..262")
+         if not np.all(feat["date"] == d):
+             raise ValueError(f"{d}: feature 'date' column mismatch")
+         x = np.column_stack([np.asarray(feat[c], dtype=np.float64)[order] for c in FEATURE_COLUMNS])
+@@ -311,7 +314,7 @@
+         parts_x.append(x[:gs])
+         parts_t.append(t_feat)
+         parts_lab.append(lab)
+-    sigma = np.array([_sigma_zm(fdir, d, digest) for d in dates], dtype=np.float64)
++    sigma = np.array([_sigma_zl(fdir, d, digest) for d in dates], dtype=np.float64)
+     labcols = {}
+     for c in LABEL_COLUMNS[2:] + OPTIONAL_LABEL_COLUMNS:
+         present = [c in p for p in parts_lab]
+@@ -327,19 +330,19 @@
+     tables = Tables(dates=dates, label=label, h=h, feat_sha=fdir.name, label_sha=ldir.parent.name,
+                     date_idx=np.repeat(np.arange(len(dates), dtype=np.int32), gs),
+                     i=np.tile(np.arange(gs, dtype=np.int16), len(dates)),
+-                    t_ns=np.concatenate(parts_t), X=np.concatenate(parts_x), lab=labcols, sigma_zm=sigma,
++                    t_ns=np.concatenate(parts_t), X=np.concatenate(parts_x), lab=labcols, sigma_zl=sigma,
+                     fingerprint=digest.hexdigest())
+     _check_rows(tables)
+-    _TABLE_CACHE.clear()  # one table per process: about 0.13 GB for S5 at 209,000 grid rows
++    _TABLE_CACHE.clear()  # one table per process: about 0.1 GB for L (43 columns) at 209,000 grid rows
+     _TABLE_CACHE[key] = tables
+     return tables
+ 
+ 
+-def _sigma_zm(fdir: Path, d: str, digest) -> float:
+-    value = json.loads(_read_bytes(fdir / "_day" / f"{d}.json", digest, "day")).get("sigma_zm")
+-    # READING S5: an OOF date without a finite positive sigma_ZM(D) stops the run (G5 d undefined)
++def _sigma_zl(fdir: Path, d: str, digest) -> float:
++    value = json.loads(_read_bytes(fdir / "_day" / f"{d}.json", digest, "day")).get("sigma_zl")
++    # READING E33:S5: an OOF date without a finite positive sigma_ZL(D) stops the run (G5 d undefined)
+     if value is None or not math.isfinite(float(value)) or float(value) <= 0:
+-        raise ValueError(f"{d}: sigma_zm {value!r} is not finite and positive")
++        raise ValueError(f"{d}: sigma_zl {value!r} is not finite and positive")
+     return float(value)
+ 
+ 
+@@ -379,7 +382,7 @@
+     for k in CLASSES:
+         m = y == k
+         sw = float(np.sum(w[m])) if np.any(m) else 0.0
+-        if sw <= 0:  # READING S1: a class without a training row fails the fit (P5 failed fits)
++        if sw <= 0:  # READING E33:S1: a class without a training row fails the fit (P5 failed fits)
+             raise FitError(f"class {k} has no training row")
+         mu_l.append(float(np.sum(w[m] * n_long[m]) / sw))
+         mu_s.append(float(np.sum(w[m] * n_short[m]) / sw))
+@@ -391,7 +394,7 @@
+     sw = np.sum(w)
+     mean = np.sum(w[:, None] * X, axis=0) / sw
+     sd = np.sqrt(np.sum(w[:, None] * (X - mean) ** 2, axis=0) / sw)
+-    constant = np.max(X, axis=0) == np.min(X, axis=0)  # READING S2: exact SD 0 = a constant column
++    constant = np.max(X, axis=0) == np.min(X, axis=0)  # READING E33:S2: exact SD 0 = a constant column
+     sd = np.where(constant | (sd == 0), 0.0, sd)
+     return mean, sd
+ 
+@@ -425,7 +428,7 @@
+     """P5 LOGIT. sklearn 1.9.1: `penalty` is deprecated (left at its default) and the penalty is set by
+     l1_ratio (0 -> L2, 0.5 -> elastic net); there is no multi_class parameter and saga minimises the
+     multinomial loss for 3 classes: C sum_i s_i l_i + (1 - l1_ratio)/2 ||b||^2 + l1_ratio ||b||_1,
+-    intercepts unpenalised (proved in tests/test_search33.py)."""
++    intercepts unpenalised (proved in tests/test_search36.py)."""
+     from sklearn.linear_model import LogisticRegression
+     return LogisticRegression(C=C, l1_ratio=rho, solver="saga", max_iter=max_iter, tol=tol,
+                               random_state=SEED)
+@@ -473,7 +476,7 @@
+ 
+ def weighted_mlogloss_feval(y: np.ndarray, w: np.ndarray):
+     """P5's early-stopping metric, the weighted multi_logloss of the inner validation block, as a
+-    LightGBM feval: float64 weights and a fixed summation order. READING S11: LightGBM's built-in
++    LightGBM feval: float64 weights and a fixed summation order. READING E33:S11: LightGBM's built-in
+     metric casts weights to float32 and sums with an OpenMP reduction whose order varies between runs,
+     which can move the stopping point between reruns (seen in testing)."""
+     y = np.asarray(y, dtype=np.int64)
+@@ -537,7 +540,7 @@
+     raw_val = lgb_call(kept.predict, X[m_val], raw_score=True, num_threads=threads)
+     cal = make_calibrator()
+     yv = tables.lab["y"][m_val].astype(np.int64)
+-    if set(np.unique(yv).tolist()) != set(CLASSES):  # READING S1 (calibrator side)
++    if set(np.unique(yv).tolist()) != set(CLASSES):  # READING E33:S1 (calibrator side)
+         raise FitError("inner validation block lacks a class")
+     caught = _fit_recorded(cal, raw_val, yv, w[m_val])
+     cal_iter = int(np.max(cal.n_iter_))
+@@ -639,7 +642,7 @@
+             continue
+         o = outcome["long" if side == 1 else "short"]
+         if not o["made"][pos]:
+-            # READING S3: an entry not made leaves the account flat; the next minute is decided, and it
++            # READING E33:S3: an entry not made leaves the account flat; the next minute is decided, and it
+             # does not count toward the cap of 20 entries made
+             not_made.append((pos, side, int(o["flags"][pos])))
+             pos += 1
+@@ -717,7 +720,7 @@
+ 
+ 
+ def vol_terciles(dates, sigma, x) -> dict:
+-    """P8 G5 (d): dates sorted by sigma_ZM(D) ascending, ties by date; ranks 1-265, 266-530, 531-796."""
++    """P8 G5 (d): dates sorted by sigma_ZL(D) ascending, ties by date; ranks 1-265, 266-530, 531-796."""
+     order = sorted(range(len(dates)), key=lambda j: (sigma[j], dates[j]))
+     n3 = len(dates) // 3
+     cuts = ((0, n3), (n3, 2 * n3), (2 * n3, len(dates)))
+@@ -727,7 +730,7 @@
+ 
+ 
+ def reported_only(tables: Tables, ev_l, ev_s) -> dict:
+-    """P6.2 reported-only items over all OOF rows (READING S7, S8)."""
++    """P6.2 reported-only items over all OOF rows (READING E33:S7, E33:S8)."""
+     rows = tables.lab["row_ok"] & (ev_l != ev_s)
+     side = np.where(ev_l > ev_s, 1, -1)[rows]
+     ev = np.maximum(ev_l, ev_s)[rows]
+@@ -739,13 +742,13 @@
+     return out
+ 
+ 
+-MID_SIGN_RULE = ("[quote removed: 19 words]"
++MID_SIGN_RULE = ("[quote removed: 19 words]"
+                  "[quote removed: 19 words]"
+                  "are left out of the share and counted in n_nan and n_zero")
+ 
+ 
+ def mid_sign_hit(mid_move, side) -> dict:
+-    """P6.2 reported-only hit rate of the realised mid-move sign given the chosen side (READING S8)."""
++    """P6.2 reported-only hit rate of the realised mid-move sign given the chosen side (READING E33:S8)."""
+     mv = np.asarray(mid_move, dtype=np.float64)
+     side = np.asarray(side, dtype=np.int64)
+     nan = ~np.isfinite(mv)
+@@ -807,7 +810,7 @@
+                               "n_dates": int(np.sum(sim["fold_of_date"] == k))} for k in range(1, N_FOLDS + 1)},
+         "per_quarter": _group(dates, x, _quarter_key),
+         "per_month": _group(dates, x, lambda d: d[:7]),
+-        "vol_terciles": vol_terciles(dates, tables.sigma_zm, x),
++        "vol_terciles": vol_terciles(dates, tables.sigma_zl, x),
+         "counts": {"entries_not_made": len(sim["not_made"]),
+                    "not_made_flag16": sum(1 for t in sim["not_made"] if t[3] & 16),
+                    "not_made_flag32": sum(1 for t in sim["not_made"] if t[3] & 32),
+@@ -900,7 +903,7 @@
+ 
+ def check_markers(root, cid: str) -> None:
+     """SF1: every marker of cid (DONE, fold DONE, FAILED, attempts records) must carry the running
+-    pipeline_sha; otherwise refuse with a clear message (READING S21)."""
++    pipeline_sha; otherwise refuse with a clear message (READING E33:S21)."""
+     base = config_dir(root, cid)
+     if not base.exists():
+         return

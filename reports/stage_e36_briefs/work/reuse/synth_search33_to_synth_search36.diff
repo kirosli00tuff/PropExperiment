@@ -1,0 +1,60 @@
+--- a/reports/stage_e33_briefs/work/pipeline/tests/synth_search33.py
++++ b/reports/stage_e36_briefs/work/pipeline/tests/synth_search36.py
+@@ -1,4 +1,4 @@
+-"""Synthetic feature and label tables in the INTERFACE.md 4.1 / 4.2 schemas, for search33's tests and
++"""Synthetic feature and label tables in the INTERFACE36.md 3.1 / 3.2 schemas, for search36's tests and
+ timing only (not the P4.2 proof generator, which belongs to another worker). Everything is synthetic."""
+ from __future__ import annotations
+ 
+@@ -11,10 +11,10 @@
+ import pandas as pd
+ 
+ CT = ZoneInfo("America/Chicago")
+-FEE = 0.528
++FEE = 0.880
+ FEAT_SHA = "aaaaaaaaaaaa"
+ LABEL_SHA = "bbbbbbbbbbbb"
+-N_MIN = 273
++N_MIN = 263
+ L_NS = 1_000_000_000
+ MIN_NS = 60 * L_NS
+ 
+@@ -47,14 +47,14 @@
+ 
+ 
+ def write_tables(root, dates, labels=("F15",), *, seed=0, beta=0.0, move_sd=None, row_ok_share=0.9,
+-                 not_made_share=0.01, excluded_every=0, no_class=None, columns_const=("C_14",),
++                 not_made_share=0.01, excluded_every=0, no_class=None, columns_const=("C_15",),
+                  feat_sha=FEAT_SHA, label_sha=LABEL_SHA, with_mid_move=False, factor_corr=0.0):
+     """Write features/<feat_sha>/ and labels/<label_sha>/<LABEL>/ for `dates` under root.
+-    beta: ticks of mid move per unit of F3_1 (the planted signal); no_class: a class never produced;
++    beta: ticks of mid move per unit of F10_1 (the planted signal); no_class: a class never produced;
+     factor_corr: share of variance from one common factor per family (ill-conditioned designs)."""
+     import sys
+     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+-    import search33 as s
++    import search36 as s
+     root = Path(root)
+     fdir = root / "features" / feat_sha
+     (fdir / "_day").mkdir(parents=True, exist_ok=True)
+@@ -79,9 +79,9 @@
+         frame.insert(0, "date", d)
+         frame.to_parquet(fdir / f"{d}.parquet", index=False)
+         sig = float(2.0 + 2.0 * rng.random())
+-        (fdir / "_day" / f"{d}.json").write_text(json.dumps({"sigma_zm": sig, "sigma_zs": 1.0, "sigma_zl": 1.0}))
++        (fdir / "_day" / f"{d}.json").write_text(json.dumps({"sigma_zl": sig, "sigma_zs": 1.0, "sigma_zm": 1.0}))
+         excluded = bool(excluded_every) and di % excluded_every == excluded_every - 1
+-        z = x[:, s.FEATURE_COLUMNS.index("F3_1")]
++        z = x[:, s.FEATURE_COLUMNS.index("F10_1")]
+         for label in labels:
+             _write_label(root / "labels" / label_sha / label, d, label, s.LABEL_H[label], t_ns, z, sig, rng,
+                          beta, move_sd, row_ok_share, not_made_share, excluded, no_class, with_mid_move)
+@@ -126,7 +126,7 @@
+         cols[f"{side}_entry_ns"] = np.where(made, t_ns + L_NS + np.where(fb, 5 * 10**8, 0), -1).astype(np.int64)
+         cols[f"{side}_exit_ns"] = np.where(made, exit_ns, -1).astype(np.int64)
+         cols[f"{side}_flags"] = np.where(made, np.where(fb, 1, 0), np.where(entry_ok, 16, 0)).astype(np.int16)
+-    if with_mid_move:  # M_ZM(t+L+h) - M_ZM(t+L): defined on entry minutes, some exact zeros and NaNs
++    if with_mid_move:  # M_ZL(t+L+h) - M_ZL(t+L): defined on entry minutes, some exact zeros and NaNs
+         u = rng.random(gs)
+         cols["mid_move"] = np.where(entry_ok & (u >= 0.04), np.where(u < 0.10, 0.0, move), np.nan)
+     pd.DataFrame(cols).to_parquet(ldir / f"{d}.parquet", index=False)

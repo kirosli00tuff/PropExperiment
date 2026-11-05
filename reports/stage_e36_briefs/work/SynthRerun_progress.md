@@ -1,0 +1,11 @@
+# SynthRerun progress (Stage E.36, briefs brief_SynthRerun.md + brief_SynthRerun_s7_restart.md; times from `date`, America/Vancouver)
+
+- 2026-11-04 14:26:17 MST started (lead session 7 restart note wins). holdout status all_ok. free -m 6,988 MB available. Read RULES36, rulings (B3, R-S3, R-S5, R-S7), B4_synth.md, SynthTestCoder readings and progress, FixCoderA and FixCoderB progress, the three run scripts.
+- 2026-11-04 14:27:53 MST moves (all inside DERIVED/b4/synth/3602/, list in superseded/MOVES_r3.txt): labels_A/04a866e75225, labels_B/2f79e9945403 and the four label output files to superseded/. Feature folders needed no move (new tag _r3).
+- 2026-11-04 14:28:10 MST labels done: label codes unchanged A 04a866e75225, B 2f79e9945403; 37,200 rows x 20 columns, 0 disagreeing; plants 34,548 cells, 0 mismatches.
+- 2026-11-04 14:29:47 MST features _r3 done: A b6c0249d60c7, B eee7b1119e28; 42 of 43 columns 0 cells; F10_8 10 cells on 2 dates; TB 0 cells; plants 800 cells, 12 F10 mismatches. Attributing.
+- 2026-11-04 14:33:21 MST tests_b4 and tests_b3 both rc 0 (logs in SynthRerun_logs/). Note: test_synth36_features.py reads TAG _r2, so it checks the old r2 outputs; rerunning its assertions on _r3 through a scratch copy.
+- 2026-11-04 14:33:40 MST attribution so far: 12 F10 plant mismatches are F10_10 in A and B at 6 minutes; oracle_feat36.sweeps_refills uses the batch-end time; a scratch recount with R-S5-A3 count times equals A and B at all 9 minutes (24 cells in plant, 0 mismatches). F10_8 10 cells: 1 mark per date (02-21 12:31:43, 03-10 09:32:18), A valid, B invalid.
+- 2026-11-04 14:36:00 MST all 480,600 QI marks: A valid and B invalid at 2, nothing else differs; a scratch variant of B without the bad term in `clean` gives A's values at the 2 marks and the 10 cells, and opens 2 other marks (02-22 10:12:01, 10:30:02). Per-column table written (column_table_r3.json).
+- 2026-11-04 14:37:30 MST scratch copy of test_synth36_features with TAG _r3: 2 passed, 1 failed (12 == 0, the F10_10 hand cells).
+- 2026-11-04 14:43:15 MST "## Run r3" appended to B4_synth.md. Open for the lead: F10_8 reading (r3.4 b), stale oracle count time (r3.4 a), test TAG (r3.4 c). No implementation changed.

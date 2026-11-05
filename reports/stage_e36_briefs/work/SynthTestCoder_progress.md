@@ -1,0 +1,10 @@
+# SynthTestCoder progress (E.36 P4.2 record-level synthetic streams; times America/Vancouver from `date`)
+
+- 2026-10-29 19:31 PDT started; read brief, RULES36, INTERFACE36, protocol 0.3/P1.2/P3/P4, E.32 P4.1 LT5/P4.2, E.33 tests_b4, data facts 2-4, data36 loaders, both label builders entry points
+- 2026-10-29 19:48 PDT generator + source + label runner written; seed 3601: 52 dates generated (87 s), both label builders on 30 targets: 0 disagreeing cells; plants 30,506 hand cells 0 mismatches (first pass, checking coverage next)
+- 2026-10-29 19:51 PDT canonical seed 3602 (plants LPbad, LP6 added): labels A 04a866e75225 vs B 2f79e9945403 on 30 dates, 37,200 rows x 20 columns: 0 disagreeing cells; 8 plant windows 34,548 hand cells 0 mismatches; flags 1,2,2|4,2|8,1|16,32 exercised
+- 2026-10-29 19:54 PDT LT5 canary (test_lt5_canary36.py) 3 passed: LT1 26/40 truncation times catch the canary (honest 0), LT2 262/262 rows reach past t, CV t clean -2.16 vs leaked 33.3; lead message: feature builders final (A 2dd55ec363f4, B ff998a905347) -> starting feature run
+- 2026-10-29 19:58 PDT features run seed 3602: A 2dd55ec363f4 / B ff998a905347, 7,890 rows: 18 of 43 columns disagree (OFI F10_1-3 and SW/RF F10_10-11 systematic; F09 L1/L2 partial; C_13; F10_7-9 few); sigmas/l13 agree on 30/30; diagnosing
+- 2026-10-29 20:04 PDT rerun _r2 (stub bars outside the 52 dates): segment ids agree 30/30; same 18 columns disagree, causes traced to reading differences (OFI/CR5 bad pairs FeatureCoder-2 vs FeatureCoder2-16/-9; SW/RF refs FeatureCoder-6 vs FeatureCoder2-12; QI FeatureCoder-4 vs FeatureCoder2-7/-8; F09 two-id date FeatureCoder-17 vs FeatureCoder2-20); TB with own sigma: sigma A=B 30/30, T15/T30 0 cells; writing oracle_feat36
+- 2026-10-29 20:07 PDT oracle_feat36 written; plant checks: 800 hand cells (F09p 8 minutes, F09c 11, F10 9; A and B each), 0 mismatches; hand sigma_ZS/ZM/ZL and L1.3 fit equal A and B on the 3 plant dates
+- 2026-10-29 20:12 PDT B4_synth.md and SynthTestCoder_readings.md written; tests_b4 suite 84 passed (16 mine); returning

@@ -1,0 +1,68 @@
+--- a/reports/stage_e33_briefs/work/pipeline/run_search33.py
++++ b/reports/stage_e36_briefs/work/pipeline/run_search36.py
+@@ -1,20 +1,20 @@
+-"""Stage E.33 search runner (SearchCoder): run P7.1 configurations through search33 (P5, P6, P10).
++"""Stage E.36 search runner (SearchCoder): run P7.1 configurations through search36 (P5, P6, P10).
+ 
+ Process pool under a thread cap of 8 (P5, CLAUDE.md): LOGIT fits one thread each (up to --max-procs
+ processes), LGBM fits --lgbm-threads (4 -> 2 at a time, 8 -> 1 at a time). Tasks are (config, fold) and
+ are submitted strictly in the given order. DONE markers per (config, fold) and per config; a restart
+ skips finished pieces; a fold started twice without finishing fails its configuration (P5, P10).
+ 
+-  uv run python reports/stage_e33_briefs/work/pipeline/run_search33.py --root DIR --ids E33-S5F15L001A ...
+-  ... --all                       the 300 E33 ids in P5 run order
+-  ... --probe E33-S5F15L100E ...  time fold 6 alone (writes timing only, under <root>/probes/search/)
++  uv run python reports/stage_e36_briefs/work/pipeline/run_search36.py --root DIR --ids E36-LF15L001A ...
++  ... --all                       the 200 E36 ids in P7.1 run order
++  ... --probe E36-LF15L100E ...   time fold 6 alone (writes timing only, under <root>/probes/search/)
+ """
+ from __future__ import annotations
+ 
+ import os
+ 
+ for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+-    os.environ[_var] = "1"  # INTERFACE 2.4; LightGBM sets its own num_threads per fit
++    os.environ[_var] = "1"  # RULES36 6; LightGBM sets its own num_threads per fit
+ 
+ import argparse  # noqa: E402
+ import hashlib  # noqa: E402
+@@ -32,13 +32,13 @@
+ from zoneinfo import ZoneInfo  # noqa: E402
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-import search33 as s  # noqa: E402
+-
+-REAL_ROOT = s.DERIVED_E33
++import search36 as s  # noqa: E402
++
++REAL_ROOT = s.DERIVED_E36
+ THREAD_CAP = 8
+ MIN_AVAILABLE_MB = 2048
+ PT = ZoneInfo("America/Vancouver")
+-log = logging.getLogger("run_search33")
++log = logging.getLogger("run_search36")
+ 
+ 
+ def mem_available_mb() -> int:
+@@ -67,10 +67,10 @@
+ 
+ 
+ def check_root(root: Path, ids: list, args) -> None:
+-    """Real outcomes are read only after the P7.1 registration (INTERFACE 2.1)."""
++    """Real outcomes are read only after the P7.1 registration (RULES36 4)."""
+     if not (REAL_ROOT.exists() and root.resolve() == REAL_ROOT.resolve()):
+         return
+-    if not args.registered:  # READING S10: the real root needs --registered and a registry check
++    if not args.registered:  # READING E33:S10: the real root needs --registered and a registry check
+         raise SystemExit("refused: the real DERIVED root needs --registered (P7.1 registration first)")
+     if args.expected_n != s.N_OOF:
+         raise SystemExit("refused: the real root runs with --expected-n 796 only")
+@@ -323,7 +323,7 @@
+     group = ap.add_mutually_exclusive_group(required=True)
+     group.add_argument("--ids", nargs="+")
+     group.add_argument("--ids-file", type=Path, help="one P7.1 id per line")
+-    group.add_argument("--all", action="store_true", help="the 300 E33 ids in P5 run order")
++    group.add_argument("--all", action="store_true", help="the 200 E36 ids in P7.1 run order")
+     group.add_argument("--probe", nargs="+", metavar="CONFIG_ID", help="time fold 6 alone")
+     ap.add_argument("--max-procs", type=int, default=8)
+     ap.add_argument("--lgbm-threads", type=int, choices=(4, 8), default=4)

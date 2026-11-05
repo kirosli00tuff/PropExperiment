@@ -1,0 +1,10 @@
+- 2026-10-29 19:02:21 PDT restart: read brief, RULES36, INTERFACE36, protocol 0.3-0.5, P3, P4.2, P7.2, P8, E.32 P4.2/P3.5/P3.8/P6/P8
+- 2026-10-29 19:05:34 PDT read E.33 synth33/run_proofs33, E.36 search36/run_search36/select36/cal36/guard36 APIs
+- 2026-10-29 19:12:42 PDT spread measured on 20 B3 dates: work/ProofCoder/zl_spread_b3.json (1:0.308 2:0.542 3:0.129 4:0.017 5+:0.004; keep(t|t+L) eq 0.682); next: write synth36.py
+- 2026-10-29 19:17:07 PDT synth36.py draft done (sha 0a46b24e at calibration); calibration run 1 launched (work/ProofCoder/calibrate_run1.log)
+- 2026-10-29 19:23:16 PDT run_proofs36.py + tests written (test_run_proofs36 16 passed); readings drafted; waiting for calibration
+- 2026-10-29 19:30:31 PDT calibration done: beta 0.6224 (calib mean 0.3496 se 0.0048; check 0.3530 se 0.0046); PLANT_BETA set
+- 2026-10-29 19:32:04 PDT tests: 42 passed (test_synth36 26, test_run_proofs36 16); calibration json written; launching smoke (work/ProofCoder/smoke36.sh)
+- 2026-10-29 19:33:40 PDT smoke done (seed 9001 planted, LF15L100E: 31.7 s end to end, folds 5.3-7.2 s; Tier A [LF15L100E], SR 0.351, oracle 0.399); probes fold6 G3050 2.5 s, T30L100E 11.1 s, T30G3050 2.3 s; launching full-20 timing runs 9002 null, 9003 planted
+- 2026-10-29 19:44:19 PDT timing seeds done: 9002 null 4.2 min search at 2 procs (Tier A empty), 9003 planted 5.7 min (Tier A 3 LF15 configs; 10 F15 pass all gates, T30 none)
+- 2026-10-29 19:49:06 PDT final: tests 42 passed; calibration json rechecked (diff 0.0); readings complete with smoke, timing, projection, launch command. DONE (return sent)

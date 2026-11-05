@@ -1,0 +1,2 @@
+#!/bin/bash
+cd /home/kiros-li/Documents/GitHub/PropExperiment && nice -n 10 uv run python reports/stage_e36_briefs/work/pipeline/tests_b4/lt8_bars36.py recompute --run r5a --a-builder "reports/stage_e36_briefs/work/pipeline/build_features36.py --dates {date} --processes 1 --root {out}" --a-prod /mnt/large-storage/market_data/PropExperiment/derived/e36/features/bf1ff5ecb006 > reports/stage_e36_briefs/work/b4_runs/LT8_r5a.log 2>&1; echo "rc=$?" >> reports/stage_e36_briefs/work/b4_runs/LT8_r5a.log; date "+%F %T %Z" >> reports/stage_e36_briefs/work/b4_runs/LT8_r5a.log

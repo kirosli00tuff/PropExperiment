@@ -1,0 +1,438 @@
+--- a/reports/stage_e33_briefs/work/pipeline/tests/test_select33.py
++++ b/reports/stage_e36_briefs/work/pipeline/tests/test_select36.py
+@@ -1,7 +1,8 @@
+-"""Tests for select33 (P8, mechanical selection). Synthetic series only; the real 796 OOF dates (cal33) give
+-the calendar of quarters, months and terciles.
+-
+-Run: uv run pytest -q reports/stage_e33_briefs/work/pipeline/tests/test_select33.py
++"""Tests for select36 (P8, mechanical selection; E.33's test_select33.py with protocol v1.1 0.4's substitutions
++and the values of P7.2 and P8). Synthetic series only; the real 796 OOF dates (cal36) give the calendar of
++quarters, months and terciles.
++
++Run: uv run pytest -q reports/stage_e36_briefs/work/pipeline/tests/test_select36.py
+ """
+ from __future__ import annotations
+ 
+@@ -20,18 +21,18 @@
+     if _p not in sys.path:
+         sys.path.insert(0, _p)
+ 
+-import select33 as sel  # noqa: E402
++import select36 as sel  # noqa: E402
+ from funnel.multiple_comparisons import deflated_sharpe_ratio  # noqa: E402
+ from screening.stage_e_verdict import moments, t_stat  # noqa: E402
+ 
+-N838 = 838
++N1038 = 1038
+ 
+ 
+ # ---------------------------------------------------------------- fixtures and builders
+ @pytest.fixture(scope="module")
+ def dates():
+-    import cal33
+-    return [d.isoformat() for d in cal33.oof_dates()]
++    import cal36
++    return [d.isoformat() for d in cal36.oof_dates()]
+ 
+ 
+ @pytest.fixture(scope="module")
+@@ -67,32 +68,69 @@
+ 
+ 
+ # ---------------------------------------------------------------- thresholds at N
+-def test_b_test_838_is_the_pinned_value():
+-    b = sel.b_test_at(N838)
+-    assert round(b, 6) == 0.164882
+-    assert round(b, 4) == 0.1649
++def test_b_test_1038_is_the_pinned_value():
++    b = sel.b_test_at(N1038)
++    assert round(b, 6) == 0.166967
++    assert round(b, 4) == 0.1670
+ 
+ 
+ def test_b_test_other_n_recomputed_by_p7_final():
+     import p7_final as p7
+-    b900 = sel.b_test_at(900)
+-    direct = max(3.0 / math.sqrt(870), p7.required_sharpe(900, 870, 1 / 869, 0.0, 3.0))
+-    assert b900 == direct
+-    assert b900 > sel.b_test_at(N838)
++    b1200 = sel.b_test_at(1200)
++    direct = max(3.0 / math.sqrt(870), p7.required_sharpe(1200, 870, 1 / 869, 0.0, 3.0))
++    assert b1200 == direct
++    assert b1200 > sel.b_test_at(N1038)
+     # N small enough that the t > 3.0 bar binds
+     assert sel.b_test_at(2) == pytest.approx(3.0 / math.sqrt(870))
+ 
+ 
+-def test_g4_threshold_at_838_matches_protocol(dates, sigma):
+-    """A normal-moment series needs SR_d >= 0.2007 at G4 (P7.2)."""
++def test_g4_threshold_at_1038_matches_protocol(dates, sigma):
++    """A normal-moment series needs SR_d >= 0.2028 at G4 (P7.2)."""
+     import p7_final as p7
+-    g4 = p7.g4_threshold(sel.b_test_at(N838), 796)
+-    assert round(g4, 4) == 0.2007
++    g4 = p7.g4_threshold(sel.b_test_at(N1038), 796)
++    assert round(g4, 4) == 0.2028
++
++def test_p72_values_at_n1038():
++    """P7.2 at N 1038 (T_disc 796, T_test 870), recomputed with the functions P7.1 names: G3 0.1746 (DSR > 0.95 as a
++    daily Sharpe, both via p7_thresholds.required_sharpe and via the program's DSR, which G3 calls), b_test 0.166967
++    pinned and reproduced unrounded from p7_final, G4 0.2028 (z 5.72), SR80_test 0.1957, discovery SR80 0.2330."""
++    from statistics import NormalDist
++    b = sel.b_test_at(N1038)
++    import p7_final as p7
++    from p7_thresholds import required_sharpe
++    assert b == max(3.0 / math.sqrt(870), p7.required_sharpe(N1038, 870, 1 / 869, 0.0, 3.0))
++    assert b == 0.1669670873964729 and round(b, 6) == sel.B_TEST_1038_DISPLAYED == 0.166967
++    assert sel.N_EXPECTED == N1038 and sel.T_DISC == 796
++    assert round(required_sharpe(N1038, 796, 1 / 795, 0.0, 3.0), 4) == 0.1746
++    g3 = bisect(lambda s: deflated_sharpe_ratio(s, 796, N1038, 1 / 795, 0.0, 3.0)["deflated_sharpe_ratio"] > 0.95,
++                0.0, 1.0)
++    assert round(g3, 4) == 0.1746
++    g4 = p7.g4_threshold(b, 796)
++    assert round(g4, 4) == 0.2028 and round(g4 * math.sqrt(796), 2) == 5.72
++    z80 = NormalDist().inv_cdf(0.8)
++    assert round(b + z80 * p7.se_sharpe(b, 870), 4) == 0.1957
++    assert round(g4 + z80 * p7.se_sharpe(g4, 796), 4) == 0.2330
++    assert (sel.G2_MIN_NET, sel.SET_INDEX) == (0.50, {"C": 1, "P": 2, "B": 3, "L": 4})
++
++
++def test_all_ids_cli_is_the_200_in_p71_order(monkeypatch, tmp_path):
++    import search36 as s
++    seen = {}
++
++    def fake_load_root(root, ids, feat_sha=None):
++        seen["ids"] = list(ids)
++        raise RuntimeError("stop after the id list")
++
++    monkeypatch.setattr(sel, "load_root", fake_load_root)
++    with pytest.raises(RuntimeError, match="stop after"):
++        sel.main(["--root", str(tmp_path), "--all", "--n", "1038", "--out", str(tmp_path / "x.json")])
++    assert seen["ids"] == s.all_config_ids() and len(seen["ids"]) == 200
++
+ 
+ 
+ # ---------------------------------------------------------------- gate boundaries
+-def _eval(x, nt, dates, sigma, n=N838):
+-    return sel.evaluate("E33-S5F15L001A", x, nt, dates, sigma, n, sel.b_test_at(n))
++def _eval(x, nt, dates, sigma, n=N1038):
++    return sel.evaluate("E36-LF15L001A", x, nt, dates, sigma, n, sel.b_test_at(n))
+ 
+ 
+ def test_g1_boundaries(dates, sigma, base):
+@@ -126,7 +164,7 @@
+ def test_g3_boundary(dates, sigma, base):
+     mom = moments(list(base))
+     v = 1 / (len(dates) - 1)
+-    sr_star = bisect(lambda s: deflated_sharpe_ratio(s, len(dates), N838, v, mom["skew"], mom["kurtosis"])[
++    sr_star = bisect(lambda s: deflated_sharpe_ratio(s, len(dates), N1038, v, mom["skew"], mom["kurtosis"])[
+         "deflated_sharpe_ratio"] > 0.95, 0.0, 1.0)
+     above = _eval(series(base, sr_star + 1e-6), trades(len(dates)), dates, sigma)
+     below = _eval(series(base, sr_star - 1e-6), trades(len(dates)), dates, sigma)
+@@ -134,14 +172,14 @@
+     assert not below["gates"]["G3"] and below["dsr"] <= 0.95
+     assert above["moments"]["skew"] == pytest.approx(mom["skew"], abs=1e-9)
+     # N enters G3: the same series fails at a much larger N
+-    big = sel.evaluate("E33-S5F15L001A", series(base, sr_star + 1e-6), trades(len(dates)), dates, sigma, 5000,
++    big = sel.evaluate("E36-LF15L001A", series(base, sr_star + 1e-6), trades(len(dates)), dates, sigma, 5000,
+                        sel.b_test_at(5000))
+     assert big["dsr"] < above["dsr"] and not big["gates"]["G3"]
+ 
+ 
+ def test_g4_boundary(dates, sigma, base):
+     mom = moments(list(base))
+-    b = sel.b_test_at(N838)
++    b = sel.b_test_at(N1038)
+     t = len(dates)
+ 
+     def passes(s):
+@@ -252,41 +290,41 @@
+ # ---------------------------------------------------------------- failed and constant series, funnel
+ def test_failed_and_constant(dates, sigma, base):
+     t = len(dates)
+-    cfg = {"E33-S5F15L001A": None,                                          # failed (P5)
+-           "E33-S5F15L001E": ([0.0] * t, [0] * t),                          # constant: no trade
+-           "E33-S5F15L010A": (series(base, 0.30), trades(t))}
+-    res = sel.select(cfg, dates, sigma, N838)
++    cfg = {"E36-LF15L001A": None,                                          # failed (P5)
++           "E36-LF15L001E": ([0.0] * t, [0] * t),                          # constant: no trade
++           "E36-LF15L010A": (series(base, 0.30), trades(t))}
++    res = sel.select(cfg, dates, sigma, N1038)
+     by = {r["config"]: r for r in res["configs"]}
+-    assert by["E33-S5F15L001A"]["failed"] and not any(by["E33-S5F15L001A"]["gates"].values())
+-    c = by["E33-S5F15L001E"]
++    assert by["E36-LF15L001A"]["failed"] and not any(by["E36-LF15L001A"]["gates"].values())
++    c = by["E36-LF15L001E"]
+     assert c["constant"] and c["dsr"] is None and not any(c["gates"].values())
+     assert res["funnel"]["failed_configs"] == 1
+-    assert res["tier_a"] == ["E33-S5F15L010A"]
+-    assert res["ranking_all"][-1] == "E33-S5F15L001A"     # no series: last
+-    assert res["best_config"] == "E33-S5F15L010A"
+-    neg = sel.select({"E33-S5F15L001E": ([0.0] * t, [0] * t), "E33-S5F15L010A": (series(base, -0.1), trades(t))},
+-                     dates, sigma, N838)
+-    assert neg["best_config"] == "E33-S5F15L010A" and neg["best_sharpe"] < 0   # a no-trade series is never best
++    assert res["tier_a"] == ["E36-LF15L010A"]
++    assert res["ranking_all"][-1] == "E36-LF15L001A"     # no series: last
++    assert res["best_config"] == "E36-LF15L010A"
++    neg = sel.select({"E36-LF15L001E": ([0.0] * t, [0] * t), "E36-LF15L010A": (series(base, -0.1), trades(t))},
++                     dates, sigma, N1038)
++    assert neg["best_config"] == "E36-LF15L010A" and neg["best_sharpe"] < 0   # a no-trade series is never best
+     # Tier B: nothing non-constant remains -> fill with the constant one (a defined series), never the failed
+-    assert res["tier_b"] == ["E33-S5F15L001E"]
+-    assert res["tier_b_detail"]["continue"]["filled"] == ["E33-S5F15L001E"]
+-    assert res["tier_b_detail"]["continue"]["fill_correlations"]["E33-S5F15L001E"]["E33-S5F15L010A"] is None
++    assert res["tier_b"] == ["E36-LF15L001E"]
++    assert res["tier_b_detail"]["continue"]["filled"] == ["E36-LF15L001E"]
++    assert res["tier_b_detail"]["continue"]["fill_correlations"]["E36-LF15L001E"]["E36-LF15L010A"] is None
+ 
+ 
+ def test_funnel_counts(dates, sigma, base):
+     t = len(dates)
+     rng = np.random.default_rng(3)
+     cfg = {
+-        "E33-S5F15L001A": (series(base, 0.30), trades(t)),                 # passes everything
+-        "E33-S5F15L001E": (series(base, 0.30), [1] * (t - 1) + [0]),      # fails G1 only
+-        "E33-S5F15L010A": (series(base, 0.05), trades(t)),                 # fails G3, G4 (and G5)
+-        "E33-S5F15L010E": None,                                            # failed
+-        "E33-S5F15L100A": (list(0.1 * (0.30 + rng.standard_normal(t))), trades(t, 1)),  # G2 fails (tiny nets)
++        "E36-LF15L001A": (series(base, 0.30), trades(t)),                 # passes everything
++        "E36-LF15L001E": (series(base, 0.30), [1] * (t - 1) + [0]),      # fails G1 only
++        "E36-LF15L010A": (series(base, 0.05), trades(t)),                 # fails G3, G4 (and G5)
++        "E36-LF15L010E": None,                                            # failed
++        "E36-LF15L100A": (list(0.1 * (0.30 + rng.standard_normal(t))), trades(t, 1)),  # G2 fails (tiny nets)
+     }
+-    res = sel.select(cfg, dates, sigma, N838)
++    res = sel.select(cfg, dates, sigma, N1038)
+     by = {r["config"]: r["gates"] for r in res["configs"]}
+-    assert all(by["E33-S5F15L001A"].values())
+-    assert not by["E33-S5F15L001E"]["G1"] and all(v for k, v in by["E33-S5F15L001E"].items() if k != "G1")
++    assert all(by["E36-LF15L001A"].values())
++    assert not by["E36-LF15L001E"]["G1"] and all(v for k, v in by["E36-LF15L001E"].items() if k != "G1")
+     alone = res["funnel"]["alone"]
+     assert alone["G1"] == sum(1 for g in by.values() if g["G1"])
+     for gname in sel.GATES:
+@@ -304,34 +342,34 @@
+ 
+ def test_ranking_tie_breaks():
+     rs = [
+-        _r("E33-S5F15L001A", 0.250049, 900),   # rounds to 0.2500
+-        _r("E33-S1F15L001A", 0.249951, 900),   # rounds to 0.2500: same SR, same trades -> lower set index first
+-        _r("E33-S1F15G2050", 0.25, 800),       # 0.2500, fewer trades -> first
+-        _r("E33-S1F15L001E", 0.25, 900),       # same as S1F15L001A except grid -> after it
+-        _r("E33-S1T15L001A", 0.25, 900),       # TB15 after FH15 at equal h
+-        _r("E33-S1F05L001A", 0.25, 900),       # shorter horizon before
+-        _r("E33-S1F15G3200", 0.25, 900),       # LGBM after every LOGIT at equal SR and trades
+-        _r("E33-S2F60L100E", 0.2501, 2000),    # higher rounded SR: first of all
++        _r("E36-LF15L001A", 0.250049, 900),   # rounds to 0.2500
++        _r("E36-CF15L001A", 0.249951, 900),   # rounds to 0.2500: same SR, same trades -> lower set index first
++        _r("E36-CF15G2050", 0.25, 800),       # 0.2500, fewer trades -> first
++        _r("E36-CF15L001E", 0.25, 900),       # same as CF15L001A except grid -> after it
++        _r("E36-CT15L001A", 0.25, 900),       # TB15 after FH15 at equal h
++        _r("E36-CF30L001A", 0.25, 900),       # longer horizon after (no F05 here: FH30 after FH15 and TB15)
++        _r("E36-CF15G3200", 0.25, 900),       # LGBM after every LOGIT at equal SR and trades
++        _r("E36-PF60L100E", 0.2501, 2000),    # higher rounded SR: first of all
+     ]
+     order = [r["config"] for r in sorted(rs, key=sel.rank_key)]
+-    assert order == ["E33-S2F60L100E", "E33-S1F15G2050", "E33-S1F05L001A", "E33-S1F15L001A", "E33-S1F15L001E",
+-                     "E33-S1T15L001A", "E33-S5F15L001A", "E33-S1F15G3200"]
++    assert order == ["E36-PF60L100E", "E36-CF15G2050", "E36-CF15L001A", "E36-CF15L001E", "E36-CT15L001A",
++                     "E36-CF30L001A", "E36-LF15L001A", "E36-CF15G3200"]
+ 
+ 
+ def test_ranking_uses_python_round():
+-    a, b = _r("E33-S1F15L001A", 0.21235, 900), _r("E33-S1F15L001E", 0.21244, 900)
++    a, b = _r("E36-CF15L001A", 0.21235, 900), _r("E36-CF15L001E", 0.21244, 900)
+     assert round(0.21235, 4) == round(0.21244, 4) == 0.2124   # same key value: falls to the grid tie-break
+-    assert sorted([b, a], key=sel.rank_key)[0]["config"] == "E33-S1F15L001A"
+-
+-
+-def test_parse_id_matches_search33():
+-    import search33 as s
++    assert sorted([b, a], key=sel.rank_key)[0]["config"] == "E36-CF15L001A"
++
++
++def test_parse_id_matches_search36():
++    import search36 as s
+     for cid in s.all_config_ids():
+         p, c = sel.parse_id(cid), s.parse_config_id(cid)
+         assert (p["set"], p["label"], p["grid"], p["family"], p["h"]) == (c.set_name, c.label, c.grid, c.family,
+                                                                           c.h)
+     with pytest.raises(ValueError):
+-        sel.parse_id("E33-S6F15L001A")
++        sel.parse_id("E36-XF15L001A")
+ 
+ 
+ # ---------------------------------------------------------------- walks
+@@ -349,23 +387,23 @@
+     others = [rng.standard_normal(t) for _ in range(4)]
+     others = [(o - o.mean()) / o.std() for o in others]
+     cfg = {
+-        "E33-S5F15L001A": (series(base, 0.34), trades(t)),                       # rank 1, taken
+-        "E33-S5F15L001E": (_correlated(base, rng, 0.95, 0.33), trades(t)),      # rho > 0.7: skipped
+-        "E33-S5F15L010A": (list(10.0 * (0.32 + others[0])), trades(t)),         # taken
+-        "E33-S5F15L010E": (list(10.0 * (0.31 + others[1])), trades(t)),         # taken (third)
+-        "E33-S5F15L100A": (list(10.0 * (0.30 + others[2])), trades(t)),         # passes but Tier A is full
++        "E36-LF15L001A": (series(base, 0.34), trades(t)),                       # rank 1, taken
++        "E36-LF15L001E": (_correlated(base, rng, 0.95, 0.33), trades(t)),      # rho > 0.7: skipped
++        "E36-LF15L010A": (list(10.0 * (0.32 + others[0])), trades(t)),         # taken
++        "E36-LF15L010E": (list(10.0 * (0.31 + others[1])), trades(t)),         # taken (third)
++        "E36-LF15L100A": (list(10.0 * (0.30 + others[2])), trades(t)),         # passes but Tier A is full
+     }
+-    res = sel.select(cfg, dates, sigma, N838)
+-    assert res["ranking_pass"][:2] == ["E33-S5F15L001A", "E33-S5F15L001E"]
+-    assert res["tier_a"] == ["E33-S5F15L001A", "E33-S5F15L010A", "E33-S5F15L010E"]
+-    skipped = [e for e in res["tier_a_log"] if e["config"] == "E33-S5F15L001E"][0]
+-    assert not skipped["taken"] and skipped["rho_with_taken"]["E33-S5F15L001A"] > 0.7
++    res = sel.select(cfg, dates, sigma, N1038)
++    assert res["ranking_pass"][:2] == ["E36-LF15L001A", "E36-LF15L001E"]
++    assert res["tier_a"] == ["E36-LF15L001A", "E36-LF15L010A", "E36-LF15L010E"]
++    skipped = [e for e in res["tier_a_log"] if e["config"] == "E36-LF15L001E"][0]
++    assert not skipped["taken"] and skipped["rho_with_taken"]["E36-LF15L001A"] > 0.7
+     # the walk stopped at the third member; L100A was never examined
+-    assert "E33-S5F15L100A" not in [e["config"] for e in res["tier_a_log"]]
++    assert "E36-LF15L100A" not in [e["config"] for e in res["tier_a_log"]]
+     # Tier B (continue): from after L010E in the all-config order -> L100A, then nothing else -> fill L001E
+     tb = res["tier_b_detail"]["continue"]
+-    assert tb["walked"] == ["E33-S5F15L100A"] and tb["filled"] == ["E33-S5F15L001E"]
+-    assert tb["fill_correlations"]["E33-S5F15L001E"]["E33-S5F15L001A"] > 0.7
++    assert tb["walked"] == ["E36-LF15L100A"] and tb["filled"] == ["E36-LF15L001E"]
++    assert tb["fill_correlations"]["E36-LF15L001E"]["E36-LF15L001A"] > 0.7
+ 
+ 
+ def test_tier_b_readings_differ_on_a_high_ranked_gate_failure(dates, sigma, base):
+@@ -375,56 +413,73 @@
+     o = [rng.standard_normal(t) for _ in range(3)]
+     o = [(v - v.mean()) / v.std() for v in o]
+     cfg = {
+-        "E33-S5F15L001A": (list(10.0 * (0.40 + o[0])), [1] * (t - 1) + [0]),   # best SR, fails G1
+-        "E33-S5F15L001E": (series(base, 0.30), trades(t)),                     # Tier A
+-        "E33-S5F15L010A": (list(10.0 * (0.10 + o[1])), trades(t)),            # fails G3
+-        "E33-S5F15L010E": (list(10.0 * (0.05 + o[2])), trades(t)),            # fails G3
++        "E36-LF15L001A": (list(10.0 * (0.40 + o[0])), [1] * (t - 1) + [0]),   # best SR, fails G1
++        "E36-LF15L001E": (series(base, 0.30), trades(t)),                     # Tier A
++        "E36-LF15L010A": (list(10.0 * (0.10 + o[1])), trades(t)),            # fails G3
++        "E36-LF15L010E": (list(10.0 * (0.05 + o[2])), trades(t)),            # fails G3
+     }
+-    res = sel.select(cfg, dates, sigma, N838)
+-    assert res["tier_a"] == ["E33-S5F15L001E"]
+-    assert res["tier_b_detail"]["continue"]["tier_b"] == ["E33-S5F15L010A", "E33-S5F15L010E"]
+-    assert res["tier_b_detail"]["restart"]["tier_b"] == ["E33-S5F15L001A", "E33-S5F15L010A"]
+-    assert res["tier_b_reading"] == "continue" and res["tier_b"] == ["E33-S5F15L010A", "E33-S5F15L010E"]
+-    res_r = sel.select(cfg, dates, sigma, N838, tier_b_reading="restart")
+-    assert res_r["tier_b"] == ["E33-S5F15L001A", "E33-S5F15L010A"]
++    res = sel.select(cfg, dates, sigma, N1038)
++    assert res["tier_a"] == ["E36-LF15L001E"]
++    assert res["tier_b_detail"]["continue"]["tier_b"] == ["E36-LF15L010A", "E36-LF15L010E"]
++    assert res["tier_b_detail"]["restart"]["tier_b"] == ["E36-LF15L001A", "E36-LF15L010A"]
++    assert res["tier_b_reading"] == "continue" and res["tier_b"] == ["E36-LF15L010A", "E36-LF15L010E"]
++    res_r = sel.select(cfg, dates, sigma, N1038, tier_b_reading="restart")
++    assert res_r["tier_b"] == ["E36-LF15L001A", "E36-LF15L010A"]
+ 
+ 
+ def test_empty_tier_a(dates, sigma, base):
+     t = len(dates)
+-    cfg = {"E33-S5F15L001A": (series(base, 0.05), trades(t)), "E33-S5F15L001E": None}
+-    res = sel.select(cfg, dates, sigma, N838)
++    cfg = {"E36-LF15L001A": (series(base, 0.05), trades(t)), "E36-LF15L001E": None}
++    res = sel.select(cfg, dates, sigma, N1038)
+     assert res["tier_a"] == [] and res["ranking_pass"] == []
+-    assert res["best_config"] == "E33-S5F15L001A"
++    assert res["best_config"] == "E36-LF15L001A"
+ 
+ 
+ # ---------------------------------------------------------------- reports (never gates)
+ def test_reference_thresholds_p72():
+-    ref = sel.reference_thresholds(300, N838)
+-    assert round(ref["bonferroni_holm_step1_m"], 3) == 3.588
+-    assert round(ref["by_rank1"], 3) == 4.042 and round(ref["by_c_m"], 3) == 6.283
+-    assert round(ref["bonferroni_at_N"], 3) == 3.847
++    ref = sel.reference_thresholds(200, N1038)  # P0.4: E.32's figures at m 200 and N_reg 1038
++    assert round(ref["bonferroni_holm_step1_m"], 3) == 3.481
++    assert round(ref["by_rank1"], 3) == 3.930 and round(ref["by_c_m"], 3) == 5.878
++    assert round(ref["bonferroni_at_N"], 3) == 3.900
+     assert [round(ref["test_holm_K9"][k], 3) for k in (1, 2, 3)] == [2.539, 2.773, 2.902]
+ 
+ 
+ def test_bh_holm():
+     from statistics import NormalDist
+     z = NormalDist()
+-    ts = {"E33-S5F15L001A": z.inv_cdf(1 - 0.001), "E33-S5F15L001E": z.inv_cdf(1 - 0.02),
+-          "E33-S5F15L010A": z.inv_cdf(1 - 0.03), "E33-S5F15L010E": None}
++    ts = {"E36-LF15L001A": z.inv_cdf(1 - 0.001), "E36-LF15L001E": z.inv_cdf(1 - 0.02),
++          "E36-LF15L010A": z.inv_cdf(1 - 0.03), "E36-LF15L010E": None}
+     res = sel.bh_holm([{"config": k, "t": v} for k, v in ts.items()])
+     # m = 4: BH thresholds 0.0125, 0.025, 0.0375, 0.05 -> ranks 1..3 rejected; Holm: 0.001 <= 0.0125, 0.02 > 0.0167
+-    assert res["bh_rejected"] == ["E33-S5F15L001A", "E33-S5F15L001E", "E33-S5F15L010A"]
+-    assert res["holm_rejected"] == ["E33-S5F15L001A"]
+-    assert res["p_values"]["E33-S5F15L010E"] == 1.0
++    assert res["bh_rejected"] == ["E36-LF15L001A", "E36-LF15L001E", "E36-LF15L010A"]
++    assert res["holm_rejected"] == ["E36-LF15L001A"]
++    assert res["p_values"]["E36-LF15L010E"] == 1.0
++
++
++def test_bh_q010_report():
++    """[quote removed: 22 words]"""
++    from statistics import NormalDist
++    z = NormalDist()
++    ts = {"E36-LF15L001A": z.inv_cdf(1 - 0.001), "E36-LF15L001E": z.inv_cdf(1 - 0.02),
++          "E36-LF15L010A": z.inv_cdf(1 - 0.07), "E36-LF15L010E": None}
++    res = sel.bh_holm([{"config": k, "t": v} for k, v in ts.items()], q=0.10)
++    # m = 4: BH thresholds 0.025, 0.05, 0.075, 0.10 -> ranks 1..3 rejected; Holm at 0.10: 0.001, 0.02 <= 0.0333,
++    # 0.07 > 0.05 stops
++    assert res["q"] == 0.10 and res["bh_rejected"] == ["E36-LF15L001A", "E36-LF15L001E", "E36-LF15L010A"]
++    assert res["holm_rejected"] == ["E36-LF15L001A", "E36-LF15L001E"]
++    q05 = sel.bh_holm([{"config": k, "t": v} for k, v in ts.items()])
++    assert q05["q"] == 0.05 and q05["bh_rejected"] == ["E36-LF15L001A", "E36-LF15L001E"]
+ 
+ 
+ def test_pbo_report(dates, sigma, base):
+     t = len(dates)
+     rng = np.random.default_rng(2)
+-    cfg = {f"E33-S5F15{g}": (list(rng.standard_normal(t)), trades(t)) for g in sel.GRID_ORDER[:4]}
+-    cfg["E33-S5F15G2050"] = None
+-    res = sel.select(cfg, dates, sigma, N838)
++    cfg = {f"E36-LF15{g}": (list(rng.standard_normal(t)), trades(t)) for g in sel.GRID_ORDER[:4]}
++    cfg["E36-LF15G2050"] = None
++    res = sel.select(cfg, dates, sigma, N1038)
+     assert res["reports"]["pbo"]["n_strategies"] == 4 and 0.0 <= res["reports"]["pbo"]["pbo"] <= 1.0
++    assert res["reports"]["bh_q010"]["q"] == 0.10 and res["reports"]["bh_q010"]["m"] == 5
++    assert res["reports"]["bh_holm"]["q"] == 0.05
+ 
+ 
+ # ---------------------------------------------------------------- loading a search tree
+@@ -434,9 +489,9 @@
+     fdir = root / "features" / "abcdef012345" / "_day"
+     fdir.mkdir(parents=True)
+     for d, s in zip(dates, sigma):
+-        (fdir / f"{d}.json").write_text(json.dumps({"sigma_zm": s}))
++        (fdir / f"{d}.json").write_text(json.dumps({"sigma_zl": s}))
+     good = series(base, 0.3)
+-    for cid, x in (("E33-S5F15L001A", good), ("E33-S5F15L001E", None)):
++    for cid, x in (("E36-LF15L001A", good), ("E36-LF15L001E", None)):
+         b = root / "search" / cid
+         b.mkdir(parents=True)
+         if x is None:
+@@ -446,16 +501,16 @@
+             (b / "stats.json").write_text(json.dumps({"failed": False, "trade_count": 2 * t,
+                                                       "moments": moments(x)}))
+         (b / "DONE").write_text("{}")
+-    ds, sg, cfg = sel.load_root(root, ["E33-S5F15L001A", "E33-S5F15L001E"])
+-    assert ds == dates and sg == pytest.approx(sigma) and cfg["E33-S5F15L001E"] is None
++    ds, sg, cfg = sel.load_root(root, ["E36-LF15L001A", "E36-LF15L001E"])
++    assert ds == dates and sg == pytest.approx(sigma) and cfg["E36-LF15L001E"] is None
+     out = tmp_path / "sel.json"
+-    assert sel.main(["--root", str(root), "--ids", "E33-S5F15L001A", "E33-S5F15L001E", "--n", "838",
++    assert sel.main(["--root", str(root), "--ids", "E36-LF15L001A", "E36-LF15L001E", "--n", "1038",
+                      "--out", str(out)]) == 0
+     res = json.loads(out.read_text())
+-    assert res["tier_a"] == ["E33-S5F15L001A"] and res["n_trials"] == 838
++    assert res["tier_a"] == ["E36-LF15L001A"] and res["n_trials"] == 1038
+     with pytest.raises(RuntimeError):
+-        sel.load_root(root, ["E33-S5F15L010A"])                 # no DONE marker
+-    (root / "search" / "E33-S5F15L001A" / "stats.json").write_text(
++        sel.load_root(root, ["E36-LF15L010A"])                 # no DONE marker
++    (root / "search" / "E36-LF15L001A" / "stats.json").write_text(
+         json.dumps({"failed": False, "trade_count": 2 * t + 1, "moments": moments(good)}))
+     with pytest.raises(ValueError):
+-        sel.load_root(root, ["E33-S5F15L001A"])                 # stats disagree with daily.parquet
++        sel.load_root(root, ["E36-LF15L001A"])                 # stats disagree with daily.parquet

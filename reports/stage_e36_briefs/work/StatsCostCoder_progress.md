@@ -1,0 +1,6 @@
+- 2026-10-29 19:02:01 PDT started (re-spawn); predecessor wrote no file; reading brief, RULES36, INTERFACE36 done
+- 2026-10-29 19:06:23 PDT readings done (protocol 0.3/P3/P6/P8 G2, E.32 P3.2/P4.1-2/P6.4, cost33, tests, E.33 K01-K14, E.28 fee files, lab36/search36/select36 APIs); writing test_stats_repro36.py
+- 2026-10-29 19:09:10 PDT test_stats_repro36.py written, 30 passed; cost36.py written; next test_cost36.py
+- 2026-10-29 19:13:33 PDT test_cost36.py 40 passed (lab36 equality: 6698 entry minutes, 13344 made sides, 4 not made, 591 fallbacks, 85 marks; 3 mutants detected); diffs written under reuse/; next reports + readings
+- 2026-10-29 19:15:57 PDT B5iii_stats_repro.md written; readings markers StatsCostCoder-1..3 in cost36; 71 tests pass; next B6_cost.md, readings file
+- 2026-10-29 19:17:59 PDT readings file written; final run 71 passed vs lab36 sha 7ab85a8c (unchanged since 17:12:59); diffs fresh; DONE

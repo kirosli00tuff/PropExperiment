@@ -1,0 +1,18 @@
+........................................................................ [ 80%]
+..............F...                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_oracle_tb_barrier_and_fallback_by_hand __________________
+
+    def test_oracle_tb_barrier_and_fallback_by_hand() -> None:
+        b = 5.5 * math.sqrt(15)  # 21.30 ticks
+        path = _p((T0 - 60 * ol.NS, 100, 101, False), (T0 + 300 * ol.NS, 150, 151, True),
+                  (T0 + 301 * ol.NS, 122, 123, False))
+        r = ol.hand_row(path, "T15", T0, sigma=5.5, limits=None, session_end=T0 + 3 * 3600 * ol.NS)
+>       assert (122 + 123) - (100 + 101) >= 2 * b and (150 + 151) - (100 + 101) >= 2 * b
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert (((122 + 123) - (100 + 101)) >= (2 * 21.301408404140794) and 0 == 1)
+
+reports/stage_e36_briefs/work/pipeline/tests_b4/test_synth36_streams.py:143: AssertionError
+=========================== short test summary info ============================
+FAILED reports/stage_e36_briefs/work/pipeline/tests_b4/test_synth36_streams.py::test_oracle_tb_barrier_and_fallback_by_hand
+1 failed, 89 passed in 24.77s

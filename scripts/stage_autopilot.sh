@@ -6,7 +6,9 @@
 #   1. planned wipe: the lead created reports/stage_<id>_WIPE.ready -> fresh lead
 #   2. usage limit: the idle pane shows a limit message -> fresh lead 2 minutes
 #      after the reset time it shows (or every 30 min if the time is unreadable)
-#   3. lost session (reboot, crash): no tmux session -> fresh lead
+#   3. lost session (crash while the machine stays up): no tmux session -> fresh lead.
+#      After a shutdown nothing resumes: the @reboot cron entry only touches PAUSE
+#      (user, 2026-11-04); the planner removes PAUSE to resume.
 #   4. finished: reports/E.<id>_RETURN.md exists and the pane is idle -> clear
 #      the active stage and stop acting (the planner reviews and pushes)
 # It never kills a python or uv job, never reads .env, never pushes, never

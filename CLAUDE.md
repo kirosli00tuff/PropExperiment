@@ -83,8 +83,10 @@ stay as each stage prompt writes them.
 - Long jobs run detached (nohup or setsid) and restartable, with DONE
   markers. The lead waits for completion notices or checks at long
   intervals; no polling loops.
-- A usage-limit stop: the lead writes RESUME HERE if it still can. The
-  autopilot restarts a fresh lead every 30 minutes until one runs.
+- A usage-limit stop or a shutdown: the lead writes RESUME HERE if it
+  still can. Nothing restarts it automatically; the planner resumes on
+  the user's word (user, 2026-11-04). The autopilot only does planned
+  wipes.
 - Worker briefs give exact paths and line ranges. Workers return the path
   and at most 200 words.
 - Code lookup: `graphify query "<question>"`, `graphify explain "<name>"`

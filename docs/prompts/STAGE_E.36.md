@@ -49,10 +49,9 @@ prompt's Lead, routing, worker-count and Time lines where they conflict:
   counts, checks, test runs, fully specified adaptations and formatting;
   Opus high or xhigh for feature, label, model and statistical code and
   anything entering a verdict; Fable xhigh reviewers, model confirmed.
-- Wipe at about 150k tokens (was 300k) with the V59 procedure: RESUME
-  HERE of at most 60 lines, "READY FOR WIPE <time>", then create
-  reports/stage_e36_WIPE.ready and end the turn. The autopilot starts the
-  fresh lead.
+- Wipe at about 150k tokens (was 300k) by the self-wipe of CLAUDE.md
+  "Credit rules (V59)" (V60): RESUME HERE of at most 60 lines, "READY FOR
+  WIPE <time>", then the one detached /clear command, then end the turn.
 - A fresh lead reads the newest RESUME HERE and the lines after it, then
   only the parts of this prompt and the protocol it needs, by search.
 - Every quality step of Parts B to E stays as written.

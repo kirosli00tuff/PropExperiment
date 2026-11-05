@@ -68,25 +68,26 @@ stay as each stage prompt writes them.
     the transcript (unchanged).
   If unsure between Sonnet and Opus for code that enters a verdict, use
   Opus.
-- Lead context: wipe at about 150k tokens, at a quiet point (no
-  foreground worker running). Procedure:
+- Lead context: wipe at about 150k tokens, at a quiet point (no worker
+  or foreground job running; detached jobs may continue). The lead wipes
+  itself (V60; no script, no cron, no helper agent):
   1. write a RESUME HERE section of at most 60 lines in the STATE file:
      what is done, what is next, the exact continuation commands, each
      unfinished worker with its brief path, and each detached job allowed
      to keep running;
   2. append "READY FOR WIPE <time>" to the STATE file;
-  3. create reports/stage_<id>_WIPE.ready (one line: the time);
-  4. end the turn and do nothing more.
-  The autopilot (scripts/stage_autopilot.sh, cron, no LLM) then starts a
-  fresh lead. A fresh lead reads the newest RESUME HERE and only the parts
-  of the prompt and protocol it needs, by search, not whole documents.
+  3. run this one command, with <id> the stage id (e36) and <n> its
+     number (36), then end the turn with no further tool call:
+     setsid nohup bash -c 'sleep 30; tmux send-keys -t stage-<id> "/clear"; sleep 1; tmux send-keys -t stage-<id> Enter; sleep 8; tmux send-keys -t stage-<id> "Read the newest RESUME HERE section of reports/stage_<id>_STATE.md and every STATE line after it, then the parts of docs/prompts/STAGE_E.<n>.md it points to, and continue the stage as a fresh lead after a planned self-wipe. First append a line Lead self-wipe done to the STATE file with the time. Earlier workers cannot be messaged: re-spawn any unfinished worker from its brief. A detached job still running is checked from disk and never started twice. Do not redo finished work. Follow the V59 and V60 rules in CLAUDE.md. Run unattended."; sleep 1; tmux send-keys -t stage-<id> Enter' >/dev/null 2>&1 &
+  The /clear keeps the same CLI process, model and effort, and empties the
+  context. Tested on 2026-11-04.
 - Long jobs run detached (nohup or setsid) and restartable, with DONE
   markers. The lead waits for completion notices or checks at long
   intervals; no polling loops.
 - A usage-limit stop or a shutdown: the lead writes RESUME HERE if it
   still can. Nothing restarts it automatically; the planner resumes on
-  the user's word (user, 2026-11-04). The autopilot only does planned
-  wipes.
+  the user's word (user, 2026-11-04). Only the lead's own self-wipe
+  runs automatically.
 - Worker briefs give exact paths and line ranges. Workers return the path
   and at most 200 words.
 - Code lookup: `graphify query "<question>"`, `graphify explain "<name>"`

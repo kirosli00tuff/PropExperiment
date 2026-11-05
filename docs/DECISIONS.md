@@ -1215,3 +1215,16 @@
      proofs, the Fable reviews and the independent recomputation.
   9. E.36 continues under these rules from its STATE file. Nothing was
      registered before the stop; N = 838.
+- 2026-11-04 (user, planning chat, 18:45-18:52 PST): V60. Keep automation
+  out of scripts.
+  1. scripts/stage_autopilot.sh and its crontab entries are removed. There
+     is no automatic resume after a usage limit, a lost session or a
+     shutdown; the planner resumes on the user's word.
+  2. The lead wipes itself: RESUME HERE, "READY FOR WIPE <time>", then one
+     detached command that sends /clear and the resume prompt to its own
+     tmux pane 30 s after the turn ends (CLAUDE.md "Credit rules (V59)").
+     Tested on 2026-11-04 with a throwaway Haiku session. No helper agent
+     is needed, so the 4-worker cap stays whole.
+  3. scripts/stage_viewer.sh (the attach window) stays; it only displays.
+  4. The user allows the planner to create, change and delete scheduled
+     tasks without asking.

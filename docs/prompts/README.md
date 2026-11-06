@@ -59,5 +59,8 @@ From 2026-09-23 on, each new prompt is committed here before it is sent.
 | E.35 | STAGE_E.35.md | Opus 5.5, xhigh, Ultracode on (Max); Opus high readers; Fable xhigh reviews, model confirmed, never Sonnet | after E.33 (and E.32b) | Passive orders outside prop firms: read and blind-rank 25+ markets (CME, ICE, Eurex, crypto maker-rebate venues) for adverse selection milder than ZM (Problem 2); measure at most 6 with 1-2 months of pre-2024-03 data on a new acct-4 only after the user approves a fresh quote; each measured product counts into N |
 | E.36 | STAGE_E.36.md | Opus 5.5, max; Ultracode only if needed; V55 routing (Opus coders and stats, Sonnet counts, Haiku parsing, Fable reviewers confirmed) | 2026-10-29 17:00, no fixed end | ZL run stage (V58): protocol v1.1 (P9.4 amendment), pipeline built twice and proven, 200 configurations registered (N 838 -> 1038), discovery search on owned 2020-12..2024-02 data, P8 selection, K1/K2; stops before any Databento quote or purchase |
 
+How a prompt is built: docs/prompts/PROMPT_STRUCTURE.md (anatomy, routing,
+sessions, self-wipe, return sections, copy-ready skeleton).
+
 Model names are as written in each prompt at the time. The routing rules
 that apply today are in CLAUDE.md.

@@ -1266,3 +1266,6 @@
      public repo.
   5. This repo's git user.email is set to the noreply address from now
      on.
+  6. 2026-11-10 01:14 MST: the planner made github.com/kirosli00tuff/PropExperiment
+     private on the user's word ("Start it up yourself ... make it private").
+     Before: public, 1 star, 0 forks. A logged-out request now returns 404.

@@ -77,8 +77,10 @@ stay as each stage prompt writes them.
      to keep running;
   2. append "READY FOR WIPE <time>" to the STATE file;
   3. run this one command, with <id> the stage id (e36) and <n> its
-     number (36), then end the turn with no further tool call:
-     setsid nohup bash -c 'sleep 30; tmux send-keys -t stage-<id> "/clear"; sleep 1; tmux send-keys -t stage-<id> Enter; sleep 8; tmux send-keys -t stage-<id> "Read the newest RESUME HERE section of reports/stage_<id>_STATE.md and every STATE line after it, then the parts of docs/prompts/STAGE_E.<n>.md it points to, and continue the stage as a fresh lead after a planned self-wipe. First append a line Lead self-wipe done to the STATE file with the time. Earlier workers cannot be messaged: re-spawn any unfinished worker from its brief. A detached job still running is checked from disk and never started twice. Do not redo finished work. Follow the V59 and V60 rules in CLAUDE.md. Run unattended."; sleep 1; tmux send-keys -t stage-<id> Enter' >/dev/null 2>&1 &
+     number (36), then end the turn with no further tool call and a final message
+     under 10 lines (V62: a /clear sent while the lead was still writing
+     was lost):
+     setsid nohup bash -c 'sleep 120; tmux send-keys -t stage-<id> "/clear"; sleep 1; tmux send-keys -t stage-<id> Enter; sleep 8; tmux send-keys -t stage-<id> "Read the newest RESUME HERE section of reports/stage_<id>_STATE.md and every STATE line after it, then the parts of docs/prompts/STAGE_E.<n>.md it points to, and continue the stage as a fresh lead after a planned self-wipe. First append a line Lead self-wipe done to the STATE file with the time. Earlier workers cannot be messaged: re-spawn any unfinished worker from its brief. A detached job still running is checked from disk and never started twice. Do not redo finished work. Follow the V59 and V60 rules in CLAUDE.md. Run unattended."; sleep 1; tmux send-keys -t stage-<id> Enter' >/dev/null 2>&1 &
   The /clear keeps the same CLI process, model and effort, and empties the
   context. Tested on 2026-11-04.
 - Long jobs run detached (nohup or setsid) and restartable, with DONE

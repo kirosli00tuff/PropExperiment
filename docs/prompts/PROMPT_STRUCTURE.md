@@ -158,9 +158,9 @@ Read docs/prompts/STAGE_E.XX.md in full and execute it as your prompt. Run unatt
      allowed to keep running.
   2. It appends "READY FOR WIPE <time>" to the STATE file.
   3. It runs the one detached command in CLAUDE.md "Credit rules (V59)".
-     That command waits 30 seconds, sends /clear to its own tmux pane,
+     That command waits 120 seconds (V62), sends /clear to its own tmux pane,
      then sends the resume prompt.
-  4. It ends its turn.
+  4. It ends its turn, with a final message under 10 lines.
 
   The same CLI process continues with an empty context, the same model
   and the same effort. Its first act is to append "Lead self-wipe done

@@ -1228,3 +1228,41 @@
   3. scripts/stage_viewer.sh (the attach window) stays; it only displays.
   4. The user allows the planner to create, change and delete scheduled
      tasks without asking.
+- 2026-11-10 (user, planning chat, 01:02 MST): V61. E.36 (0091976)
+  accepted as a clean negative: the ZL program failed its discovery gate,
+  N = 1038, the ZL test window stays sealed, nothing bought.
+  1. E.32b section 6's stop is overridden by the user: "I don't want to
+     stop. I want to keep searching for a viable way to automate and pass
+     XFA accounts on prop firms." The directional search continues.
+  2. Planner recommendation, not yet decided: the next build uses an
+     information source the program has not used (candidates: closing
+     auction imbalances, leveraged-ETF and month-end rebalancing,
+     options-dealer positioning, crypto spot leading CME crypto futures,
+     prop-rule economics). A desk-only idea census comes first.
+  3. E.36 D2 (re-run rule 5 with daily limits): not decided; the
+     recommendation is to leave it.
+- 2026-11-10 (user, planning chat, 01:05 MST): V62. Publication first.
+  1. The AiTrader chat's handoff (Trading Projects doc
+     claude/PUBLIC_PROFILE_REVIEW_2026-11-05.md) asks this repo to be made
+     fit for public readers. The user: clean it up first, with about
+     10% of the week's usage left.
+  2. Planner history scan, 2026-11-10: gitleaks 8.30.1 over 192 commits
+     found 488 hits, 460 inside 145 saved HTML pages and 28 field-name
+     false positives; custom patterns found no live key of any kind, no
+     .env in history and no home location. The one Databento-pattern hit
+     is a FAKE_KEY test fixture. Every commit's author and committer
+     email is the personal address, which is public now.
+  3. Approach A (planner recommendation): Stage P.1
+     (docs/prompts/STAGE_P.1.md) builds a clean extraction with
+     git-filter-repo from an allowlist, a mailmap to the noreply address,
+     paths unchanged, a first-person README and AI_USE.md, verified in a
+     fresh clone and reviewed by Fable. The original becomes a private
+     audit repo. Option B (rewrite in place and force-push) is rejected:
+     it changes every commit id that DECISIONS.md and the returns cite.
+  4. Lessons from AiTrader applied: no rm with globs, relative paths or
+     unguarded variables; self-wipe sleep 120 and a final message under
+     10 lines (CLAUDE.md updated); claude-auto-retry not relied on;
+     scratch under ~/.cache; the gh DBUS export; no force-push to a
+     public repo.
+  5. This repo's git user.email is set to the noreply address from now
+     on.

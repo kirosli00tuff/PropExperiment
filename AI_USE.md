@@ -43,6 +43,7 @@ In the original search, code that produced a verdict was built twice by separate
 
 The prompts and logs of the stages since 13 November are not published.
 
-## 4. Human review
+## 4. Approval before publishing
 
-Nothing is pushed to this public repository until I have read the stage's report and approved the push.
+Nothing is pushed to this public repository until I approve the push. Before that, an AI session reads the stage's report and
+the changed pages, and scans look for keys and private data.

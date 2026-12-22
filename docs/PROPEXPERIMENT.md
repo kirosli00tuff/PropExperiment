@@ -137,13 +137,15 @@ E.30 and E.35 have no line: E.30 stopped at a usage limit before any
 quote and was superseded by E.31, E.35 has a prompt and has not run, and
 no record names a Stage E.27.
 
-## Status
+## Status when this program ended
 
 No strategy has passed. Every cluster of CME products Topstep permits has
 been screened and either confirmed null or closed. The order-book
 programs on ZM and ZL failed their discovery gates, and their test windows
-stay sealed. The search continues. The latest step, Stage E.37, scored 15 new
-information sources and found none that clears the bar. A strategy would
+stay sealed. The last step, Stage E.37, scored 15 candidate ideas on
+paper, and none qualified for a test. The search moved to the new
+backtester, and the current status is in [README.md](../README.md).
+A strategy would
 only reach a practice account, and then one evaluation, if it passed
 confirmation first.
 

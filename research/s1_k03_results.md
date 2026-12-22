@@ -56,7 +56,7 @@ The haircut corrects for the 21 candidates of the stage that first tried the ide
 | One-sided p-value | 0.000269 | 0.000256 | 0.003655 |
 | Share of the Sharpe kept | 0.7319 | 0.7341 | 0.5321 |
 | **Yearly net Sharpe after the haircut** | **0.6766** | **0.6814** | **0.3813** |
-| Net gain per trade, in standard deviations | 0.0698 | 0.0701 | 0.0602 |
+| Gain per trade implied by the z-score, before the haircut, in standard deviations | 0.0698 | 0.0701 | 0.0602 |
 
 Without the extra tick, the haircut Sharpe would be 0.8426 for S1 and 0.5530 for K03. The rule named the one-tick figure
 as primary before the run, so the higher figures decide nothing.

@@ -26,11 +26,37 @@ class WindowTableMismatch(GatewayRefusal):
 
 
 class ClosedWindowRefused(GatewayRefusal):
-    """A request or a row touches a closed window."""
+    """A request or a row touches a closed window. window_ids names every window the request touches (the
+    first is window_id); a refusal built with one id names that id alone."""
 
-    def __init__(self, window_id: str, message: str) -> None:
+    def __init__(self, window_id: str, message: str, window_ids: tuple[str, ...] | None = None) -> None:
         super().__init__(message)
         self.window_id = window_id
+        self.window_ids: tuple[str, ...] = (window_id,) if not window_ids else tuple(window_ids)
+
+
+class ConfirmationTableMismatch(WindowTableMismatch):
+    """config/confirmation_windows.toml does not hash to its pinned sha256, or is malformed (fail closed)."""
+
+
+class ConfirmationWindowRefused(ClosedWindowRefused):
+    """A request or a row touches the designated never-read window without a valid grant."""
+
+
+GRANT_CODES = frozenset({
+    "read_unknown", "read_not_begun", "read_closed", "root_not_member", "outside_window",
+    "window_not_elapsed", "row_not_before_today", "run_not_open", "grant_malformed",
+})  # fmt: skip
+
+
+class GrantRefused(ConfirmationWindowRefused):
+    """A confirmation grant the gateway could not verify against the ledger; .code names the failed check."""
+
+    def __init__(self, window_id: str, code: str, message: str) -> None:
+        if code not in GRANT_CODES:
+            raise ValueError(f"unknown grant refusal code {code!r}")
+        super().__init__(window_id, f"grant refused ({code}): {message}")
+        self.code = code
 
 
 class NoBarsFound(GatewayRefusal):

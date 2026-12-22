@@ -41,10 +41,14 @@ from pfb.registry.chain import (
     sha256_hex,
 )
 from pfb.registry.codehash import PFB_SRC, code_sha256
+from pfb.registry.confirmkeys import CONFIRM_READ
+from pfb.registry.confirmrec import MEMBER_CODE_PINNED, member_begin_power
+from pfb.registry.confirmview import confirmation_counts
 from pfb.registry.errors import (
     BadRequest,
     BudgetExceeded,
     ChecksNotPassed,
+    CodeChanged,
     DirtyTree,
     EngineCheckNotDeclared,
     EngineCheckStrategy,
@@ -84,6 +88,7 @@ from pfb.registry.records import (
     ARTIFACT_SHA_KEY,
     BOOK_KEY,
     CHECKS_PASSED,
+    CODE_KEY,
     ENGINE_CHECK,
     EVENT_WINDOWS,
     EVENT_WINDOWS_OFF,
@@ -170,6 +175,9 @@ class RunRequest:
     # "on" only for a trial whose hypothesis declares event_costs "on" (cost_model_id then ends
     # in "+events"); the begin record's existing key event_windows carries it.
     event_windows: str = EVENT_WINDOWS_OFF
+    # begin a trial although the hypothesis's earlier trials all began at another code_sha256
+    # (its configurations count again). Not a record field; an override leaves CODE_CHANGED_WARNING.
+    allow_code_change: bool = False
 
 
 @dataclass(frozen=True)
@@ -212,6 +220,7 @@ class RegistryStatus:
     pe_changed: tuple[str, ...]
     open_runs: tuple[str, ...]
     hypotheses: tuple[str, ...]
+    confirmation: Mapping[str, Any] = field(default_factory=dict)  # reads, apart from N
 
     @property
     def pe_in_sync(self) -> bool:
@@ -315,6 +324,7 @@ def status(config: RegistryConfig) -> RegistryStatus:
         pe_changed=changed_pe_files(state, config.pe_root),
         open_runs=state.open_runs,
         hypotheses=tuple(sorted(state.hypotheses)),
+        confirmation=confirmation_counts(state),
     )
 
 
@@ -404,10 +414,11 @@ def register_hypothesis(path: Path, config: RegistryConfig, facts: HypothesisFac
     return locked_append(config.registry_path, build, _validate, anchor=ledger_anchor(config))
 
 
-def _hypothesis_builder(
+def hypothesis_prelock(
     path: Path, config: RegistryConfig, facts: HypothesisFacts
-) -> Callable[[tuple[LedgerLine, ...]], dict[str, Any]]:
-    """register_hypothesis's checks outside the lock; returns the record builder run inside it."""
+) -> tuple[Hypothesis, dict[str, Any]]:
+    """register_hypothesis's checks outside the lock (factored out unchanged); the parsed file and
+    its record body without power."""
     hyp_rel = repo_relative(config.repo_root, path)
     require_committed(config.repo_root, hyp_rel)
     hyp = load_hypothesis(config.repo_root / hyp_rel)
@@ -424,7 +435,17 @@ def _hypothesis_builder(
     _check_against_spec(hyp, facts, where)
     _check_allowlist(hyp, config, where)
     require_events_id(hyp.cost.event_costs, facts.cost_model_id, where)
-    body = hypothesis_body(hyp, hyp_rel, facts)
+    return hyp, hypothesis_body(hyp, hyp_rel, facts)
+
+
+def _hypothesis_builder(
+    path: Path, config: RegistryConfig, facts: HypothesisFacts
+) -> Callable[[tuple[LedgerLine, ...]], dict[str, Any]]:
+    """register_hypothesis's checks outside the lock; returns the record builder run inside it."""
+    hyp, body = hypothesis_prelock(path, config, facts)
+    if hyp.confirmation is not None:
+        raise BadRequest(f"{body['hypothesis_path']} declares [confirmation]: it registers as a read")
+    where = f"hypothesis {hyp.id!r}"
     inputs = hyp.power.to_json()
 
     def build(lines: tuple[LedgerLine, ...]) -> dict[str, Any]:
@@ -632,12 +653,64 @@ def _trial_power(state: LedgerState, request: RunRequest) -> dict[str, Any]:
         raise UndeclaredConfiguration(f"window {first}..{last} is not declared")
     window = [first, last]
     n_used = state.n + hyp["budget"] - len(state.configurations.get(hypothesis_id, frozenset()))
+    if hyp["kind"] == CONFIRM_READ:  # R5's minimum edge of the read (pfb.registry.confirmrec)
+        return member_begin_power(hyp, n_used)
     if is_book_record(hyp):  # the BOOK's check over the union of its member windows
         return book_begin_power(
             hyp["power"], member_windows(hyp), n_used, f"book member of {hypothesis_id!r}"
         )
     require_power(power_at(hyp["power"], [window], n_used), f"trial of {hypothesis_id!r}")
     return begin_power(hyp["power"], [window], n_used)
+
+
+CODE_CHANGED_WARNING = "code_changed: begun with allow_code_change"
+
+
+def code_change(state: LedgerState, hypothesis_id: str, code: str) -> tuple[str, ...]:
+    """The code_sha256 values of the hypothesis's earlier trial begins when none of them is
+    `code` (a trial now would count its configurations again); () when there is no earlier begin or one
+    began at `code`. A legacy begin without the key counts as another code."""
+    earlier = {
+        str(begin.get(CODE_KEY))
+        for begin in state.begun.values()
+        if begin.get("kind") == TRIAL and begin.get("hypothesis_id") == hypothesis_id
+    }
+    return () if not earlier or code in earlier else tuple(sorted(earlier))
+
+
+def code_change_text(
+    hypothesis_id: str, code: str, earlier: Sequence[str], *, confirmation_read: bool = False
+) -> str:
+    shown = ", ".join(sha[:12] for sha in earlier)
+    head = (
+        f"the code under src/pfb ({code[:12]}) differs from the code of every earlier trial of "
+        f"{hypothesis_id!r} ({shown})"
+    )
+    if confirmation_read:  # no flag lifts it, so the text does not offer one
+        return f"{head}: {MEMBER_CODE_PINNED}"
+    return (
+        f"{head}: its configurations would count again against N and the budget. "
+        "Rerun with allow_code_change (CLI --allow-code-change) to begin it anyway"
+    )
+
+
+def _is_read(state: LedgerState, hypothesis_id: str) -> bool:
+    hyp = state.hypotheses.get(hypothesis_id)
+    return hyp is not None and hyp.get("kind") == CONFIRM_READ
+
+
+def _code_checked(record: dict[str, Any], state: LedgerState, request: RunRequest) -> dict[str, Any]:
+    """CodeChanged, or the record (with CODE_CHANGED_WARNING when the change was allowed). A member trial
+    of a confirmation read after its first member began is refused whatever the flag."""
+    code = str(record[CODE_KEY])
+    earlier = code_change(state, request.hypothesis_id, code)
+    if not earlier:
+        return record
+    is_read = _is_read(state, request.hypothesis_id)
+    if is_read or not request.allow_code_change:
+        raise CodeChanged(code_change_text(request.hypothesis_id, code, earlier, confirmation_read=is_read))
+    note = f"{CODE_CHANGED_WARNING}; earlier code {', '.join(sha[:12] for sha in earlier)}"
+    return {**record, "warnings": [*record["warnings"], note]}
 
 
 def _require_lines_at_head(lines: tuple[LedgerLine, ...], config: RegistryConfig) -> None:
@@ -657,6 +730,7 @@ def begin(request: RunRequest, *, config: RegistryConfig) -> Receipt:
         added = 0
         if request.kind == TRIAL:
             _require_lines_at_head(lines, config)
+            record = _code_checked(record, state, request)
             record["power"] = _trial_power(state, request)
             seen = state.configurations.get(request.hypothesis_id, frozenset())
             added = sum(1 for c in fields["configurations"] if c not in seen)
@@ -686,6 +760,11 @@ def plan_configurations(requests: Sequence[RunRequest], *, config: RegistryConfi
     hyp = state.hypotheses.get(hyp_id)
     if hyp is None:
         raise HypothesisNotRegistered(f"hypothesis {hyp_id!r} is not registered")
+    code = code_sha256(config.code_root)
+    earlier = code_change(state, hyp_id, code)
+    is_read = hyp.get("kind") == CONFIRM_READ  # no flag lifts it for a read
+    if earlier and (is_read or not all(r.allow_code_change for r in requests)):
+        raise CodeChanged(code_change_text(hyp_id, code, earlier, confirmation_read=is_read))
     seen = state.configurations.get(hyp_id, frozenset())
     new = ids - seen
     if len(seen) + len(new) > hyp["budget"]:

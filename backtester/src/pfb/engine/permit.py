@@ -2,6 +2,9 @@
 
 The permit stops an uncounted run by accident, not by intent: no Python check stops a session that reads
 parquet itself, which the project rules forbid.
+confirmation_j: set only on a member trial of confirmation read j (an int >= 1); the engine
+turns it into a ConfirmationGrant (pfb.data.grant.grant_of_permit) that the DataGateway verifies against the
+ledger. It is not part of PermitRequest: a forged value buys nothing the ledger does not confirm.
 """
 
 from __future__ import annotations
@@ -44,8 +47,12 @@ class RunPermit:
     fees: str
     cost_model: str
     event_costs: str = "off"
+    confirmation_j: int | None = None
 
     def __post_init__(self) -> None:
+        j = self.confirmation_j
+        if j is not None and (not isinstance(j, int) or isinstance(j, bool) or j < 1):
+            raise PermitRequired(f"permit confirmation_j {j!r} is not None or an int >= 1")
         if self.event_costs not in PERMIT_EVENT_COSTS:
             raise PermitRequired(
                 f"permit event_costs {self.event_costs!r} is not one of {PERMIT_EVENT_COSTS}"

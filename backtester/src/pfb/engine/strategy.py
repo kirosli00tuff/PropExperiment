@@ -1,14 +1,21 @@
-"""Strategy interface v0 (ADR-001 section 7, A4, A9): SPEC, generate, the bars view and the signals."""
+"""Strategy interface v0 (ADR-001 section 7, A4, A9): SPEC, generate, the bars view and the signals.
+
+Day inputs: a strategy may declare the module constant DAY_INPUTS (table, sha256,
+groups); parse_day_inputs checks its shape at load. The engine (pfb.engine.dayinputs, never the strategy)
+reads the table and hands generate one read-only int64 array bars["in_<column>"] per value column;
+slice_bars and owned_bars carry those arrays with the eight bar arrays.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import inspect
 import json
+import re
 import types
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import numpy as np
 import polars as pl
@@ -49,11 +56,27 @@ class SignalError(StrategyError):
     """generate returned something other than the five signal arrays of the bars' length."""
 
 
+class DayInputsError(StrategyError):
+    """A strategy's day inputs are refused: the DAY_INPUTS constant or its table (pfb.engine.dayinputs)."""
+
+
+class DayInputsInvalid(DayInputsError):
+    """DAY_INPUTS does not have the declared shape (refused at load, before anything is begun)."""
+
+
 # ------------------------------------------------------------------ bars ----
+IN_PREFIX = "in_"  # bars["in_<column>"]: a day-input value column (int64, 0 where no input is available)
+
+
 def _frozen(array: np.ndarray, dtype: type[np.integer]) -> np.ndarray:
     out = np.array(array, dtype=dtype, copy=True)
     out.setflags(write=False)
     return out
+
+
+def _carried(bars: Bars) -> list[str]:
+    """The eight bar keys, then the day-input arrays in_<column> the bars carry; any other key is dropped."""
+    return [*BAR_DTYPES, *(k for k in bars if k.startswith(IN_PREFIX))]
 
 
 def bars_from_arrays(arrays: Mapping[str, np.ndarray]) -> Bars:
@@ -82,14 +105,29 @@ def bar_count(bars: Bars) -> int:
 
 
 def slice_bars(bars: Bars, stop: int) -> Bars:
-    """The first `stop` bars, as read-only views."""
-    return types.MappingProxyType({k: bars[k][:stop] for k in BAR_DTYPES})
+    """The first `stop` bars (the eight arrays and any in_<column> array), as read-only views."""
+    return types.MappingProxyType({k: bars[k][:stop] for k in _carried(bars)})
 
 
 def owned_bars(bars: Bars) -> Bars:
-    """Read-only copies of the eight bar arrays that own their memory: never a view of the caller's buffer,
-    so nothing a call holds on to is shared with another call (E1 c)."""
-    return types.MappingProxyType({k: _frozen(bars[k], t) for k, t in BAR_DTYPES.items()})
+    """Read-only copies of the eight bar arrays (and of any in_<column> array, int64) that own their memory:
+    never a view of the caller's buffer, so nothing a call holds on to is shared with another call (E1 c)."""
+    return types.MappingProxyType({k: _frozen(bars[k], BAR_DTYPES.get(k, np.int64)) for k in _carried(bars)})
+
+
+def with_day_inputs(bars: Bars, inputs: Mapping[str, np.ndarray]) -> Bars:
+    """The eight bar arrays plus each day-input array in_<column> (int64 read-only copies, the bars' length);
+    an in_<column> array the bars already carried is replaced."""
+    n = bar_count(bars)
+    for name, values in inputs.items():
+        array = np.asarray(values)
+        if not name.startswith(IN_PREFIX) or name in BAR_DTYPES:
+            raise StrategyError(f"day-input array {name!r} must be named in_<column>")
+        if array.ndim != 1 or len(array) != n or array.dtype.kind not in "iu":
+            raise StrategyError(f"day-input array {name} must be a 1-d integer array of length {n}")
+    out: dict[str, np.ndarray] = {k: bars[k] for k in BAR_DTYPES}
+    out.update({k: _frozen(v, np.int64) for k, v in inputs.items()})
+    return types.MappingProxyType(out)
 
 
 def frozen_params(params: Mapping[str, ParamValue]) -> Mapping[str, ParamValue]:
@@ -202,6 +240,106 @@ def params_json(params: Mapping[str, ParamValue]) -> str:
     return json.dumps(dict(params), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+# ------------------------------------------------------------ day inputs ----
+DAY_INPUTS_NAME = "DAY_INPUTS"
+DAY_INPUTS_KEYS = ("table", "sha256", "groups")
+DAY_GROUP_KEYS = ("avail", "columns")
+TRADE_DATE_COLUMN = "trade_date"
+TABLE_SUFFIX = ".parquet"
+RANGE_LIMIT = 2**62  # a synthetic range bound stays well inside int64
+_COLUMN_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
+
+
+@dataclass(frozen=True)
+class DayGroup:
+    """Value columns that share one availability column (Int64 UTC ns): each value is served at a bar only
+    when that availability is not null and at or before the bar's close."""
+
+    avail: str
+    columns: Mapping[str, tuple[int, int]]  # value column -> inclusive range [lo, hi] of the synthetic values
+
+
+@dataclass(frozen=True)
+class DayInputsSpec:
+    """A strategy's DAY_INPUTS: the table (relative to the ext-store root), its pinned sha256, its groups."""
+
+    table: str
+    sha256: str
+    groups: tuple[DayGroup, ...]
+
+    @property
+    def avail_columns(self) -> tuple[str, ...]:
+        return tuple(g.avail for g in self.groups)
+
+    @property
+    def value_columns(self) -> tuple[str, ...]:
+        return tuple(c for g in self.groups for c in g.columns)
+
+    @property
+    def table_columns(self) -> tuple[str, ...]:
+        """trade_date, then each group's availability column followed by its value columns."""
+        return (TRADE_DATE_COLUMN, *(c for g in self.groups for c in (g.avail, *g.columns)))
+
+
+def _need(cond: bool, message: str) -> None:
+    if not cond:
+        raise DayInputsInvalid(f"{DAY_INPUTS_NAME}: {message}")
+
+
+def _column_name(name: object) -> str:
+    _need(isinstance(name, str) and bool(_COLUMN_RE.match(name)), f"column name {name!r} must match "
+          f"{_COLUMN_RE.pattern}")  # fmt: skip
+    return str(name)
+
+
+def _table_rel(value: object) -> str:
+    _need(isinstance(value, str) and value.endswith(TABLE_SUFFIX), "table must name a .parquet file")
+    text = str(value)
+    parts = text.split("/")
+    relative = not PurePosixPath(text).is_absolute() and "\\" not in text
+    _need(relative and all(p not in ("", ".", "..") for p in parts), "table must be relative, without "
+          "'.', '..' or an empty part (under the ext-store root)")  # fmt: skip
+    return text
+
+
+def _range(name: str, raw: object) -> tuple[int, int]:
+    pair = isinstance(raw, list | tuple) and len(raw) == 2 and all(type(v) is int for v in raw)
+    _need(pair, f"column {name}: the synthetic range must be [lo, hi], two integers")
+    lo, hi = int(raw[0]), int(raw[1])  # type: ignore[index]
+    _need(-RANGE_LIMIT <= lo <= hi <= RANGE_LIMIT, f"column {name}: need lo <= hi inside +-2**62")
+    return lo, hi
+
+
+def _group(raw: object) -> DayGroup:
+    _need(isinstance(raw, Mapping) and set(raw) == set(DAY_GROUP_KEYS),
+          f"each group needs exactly the keys {list(DAY_GROUP_KEYS)}")  # fmt: skip
+    assert isinstance(raw, Mapping)
+    columns = raw["columns"]
+    _need(isinstance(columns, Mapping) and len(columns) > 0, "a group's columns must be a non-empty dict")
+    assert isinstance(columns, Mapping)
+    ranges = {_column_name(name): _range(str(name), value) for name, value in columns.items()}
+    return DayGroup(avail=_column_name(raw["avail"]), columns=types.MappingProxyType(ranges))
+
+
+def parse_day_inputs(raw: object) -> DayInputsSpec:
+    """Check a DAY_INPUTS constant and return it frozen (DayInputsInvalid otherwise). The sha256 is any
+    string here: a value that is not 64 hex (a "PENDING" pin) loads, and is refused by the table check."""
+    _need(isinstance(raw, Mapping) and set(raw) == set(DAY_INPUTS_KEYS),
+          f"must be a dict with exactly the keys {list(DAY_INPUTS_KEYS)}")  # fmt: skip
+    assert isinstance(raw, Mapping)
+    groups_raw, sha = raw["groups"], raw["sha256"]
+    _need(isinstance(sha, str), "sha256 must be a string")
+    _need(isinstance(groups_raw, list | tuple) and len(groups_raw) > 0, "groups must be a non-empty list")
+    groups = tuple(_group(g) for g in groups_raw)
+    spec = DayInputsSpec(table=_table_rel(raw["table"]), sha256=str(sha), groups=groups)
+    names = spec.table_columns
+    _need(len(set(names)) == len(names), "trade_date, the availability columns and the value columns must "
+          "be distinct names (each value column in exactly one group)")  # fmt: skip
+    clash = [IN_PREFIX + c for c in spec.value_columns if IN_PREFIX + c in BAR_DTYPES]
+    _need(not clash, f"day-input name(s) {clash} equal a bar key")
+    return spec
+
+
 # -------------------------------------------------------------- strategy ----
 @dataclass(frozen=True)
 class Strategy:
@@ -209,6 +347,7 @@ class Strategy:
     generate: GenerateFn
     sha256: str
     path: Path
+    day_inputs: DayInputsSpec | None = None  # the parsed DAY_INPUTS constant; None: the strategy has none
 
 
 def _execute(code: types.CodeType, module_name: str) -> dict[str, object]:
@@ -255,9 +394,10 @@ def load_strategy(path: Path | str) -> Strategy:
     module_name = f"pfb_strategy_{digest[:12]}"
     namespace = _execute(code, module_name)
     spec = validate_spec(namespace.get("SPEC"))
+    day_inputs = parse_day_inputs(namespace[DAY_INPUTS_NAME]) if DAY_INPUTS_NAME in namespace else None
     _generate_of(namespace, file_path.name)
     generate = IsolatedGenerate(code=code, module_name=module_name, file_name=file_path.name)
-    return Strategy(spec=spec, generate=generate, sha256=digest, path=file_path)
+    return Strategy(spec=spec, generate=generate, sha256=digest, path=file_path, day_inputs=day_inputs)
 
 
 # --------------------------------------------------------------- signals ----
@@ -301,6 +441,11 @@ def normalize_signals(raw: object, n: int) -> Signals:
 __all__ = [
     "BAR_DTYPES",
     "Bars",
+    "DayGroup",
+    "DayInputsError",
+    "DayInputsInvalid",
+    "DayInputsSpec",
+    "IN_PREFIX",
     "IsolatedGenerate",
     "LintFailed",
     "ParamSpec",
@@ -318,7 +463,9 @@ __all__ = [
     "normalize_signals",
     "owned_bars",
     "params_json",
+    "parse_day_inputs",
     "resolve_params",
     "slice_bars",
     "validate_spec",
+    "with_day_inputs",
 ]

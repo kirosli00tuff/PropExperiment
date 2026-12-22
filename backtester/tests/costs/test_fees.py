@@ -48,6 +48,30 @@ def test_tracked_fee_file_loads_with_instrument_roots(firm: str, instruments: In
 
 
 
+# five roots the A2 firm file does not carry; their rows are read from the same saved page the
+# other rows cite (round turn USD 4.02 or 4.22 each). root -> (side cents, round-turn cents).
+PAGE_ONLY_TOPSTEP_ROWS = {
+    "RB": (201, 402),
+    "HO": (201, 402),
+    "6B": (211, 422),
+    "6C": (211, 422),
+    "6J": (211, 422),
+}
+PAGE_SOURCE = "removed in the public copy"
+
+
+@pytest.mark.parametrize("root", sorted(PAGE_ONLY_TOPSTEP_ROWS))
+def test_topstep_page_only_rows_are_pinned(root: str, instruments: InstrumentTable) -> None:
+    # Arrange
+    side, rt = PAGE_ONLY_TOPSTEP_ROWS[root]
+    # Act
+    entry = load_fees("topstep", instruments=instruments).entry(root)
+    # Assert
+    assert (entry.commission_side_cents, entry.commission_rt_cents) == (side, rt)
+    assert entry.commission_side_cents == side_from_round_turn(entry.commission_rt_cents)
+    assert entry.source_file == PAGE_SOURCE and entry.lookup_date == date(2026, 10, 21)
+
+
 def test_default_firm_is_topstep() -> None:
     assert load_fees().firm == "topstep"
 

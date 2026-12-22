@@ -3,6 +3,8 @@
 import typer
 
 import pfb
+from pfb.cli.app_cmd import app_app
+from pfb.cli.book_cmd import book_app
 from pfb.cli.dash_cmd import dash_app
 from pfb.cli.data_cmd import data_app
 from pfb.cli.demo_cmd import demo_app
@@ -18,10 +20,12 @@ app.add_typer(registry_app, name="registry")
 app.add_typer(hypothesis_app, name="hypothesis")
 app.add_typer(run_app)
 app.add_typer(prop_app)
+app.add_typer(book_app)
 app.add_typer(new_app)
 app.add_typer(mcp_app)
 app.add_typer(dash_app)
 app.add_typer(demo_app)
+app.add_typer(app_app)
 
 
 @app.callback()

@@ -2,7 +2,7 @@
 
 `simulate` is the engine proper and takes every market input as data (tests drive it with hand-built frames);
 `run_strategy` connects it to the gateway or the synthetic bars, the sessions, the costs, the fees and the
-metrics.
+metrics. A strategy with DAY_INPUTS gets its day rows from pfb.engine.dayinputs.run_day_rows.
 """
 
 from __future__ import annotations
@@ -22,10 +22,12 @@ from pfb.costs.fees import FeeSchedule, load_fees
 from pfb.costs.model import CostModel, EventCostsOff
 from pfb.data.catalog import load_catalog
 from pfb.data.gateway import DataGateway, provenance_warnings
+from pfb.data.grant import grant_of_permit
 from pfb.data.paths import load_paths
 from pfb.data.windows import load_windows
 from pfb.engine import ENGINE_VERSION
 from pfb.engine import kernel as K
+from pfb.engine.dayinputs import run_day_rows, strategy_bars
 from pfb.engine.lookahead import lookahead_check
 from pfb.engine.permit import PermitRequest, PermitRequired, RunPermit, check_permit
 from pfb.engine.price_limit_inputs import (
@@ -41,7 +43,6 @@ from pfb.engine.strategy import (
     Strategy,
     StrategySpec,
     load_strategy,
-    make_bars,
     params_json,
     resolve_params,
 )
@@ -336,8 +337,10 @@ def simulate(
     price_limit_buffer: Decimal = TOPSTEP_BUFFER,
     price_limit_rule: bool = PRICE_LIMIT_RULE_DEFAULT,
     event_costs: EventCostModel | None = None,
+    day_rows: pl.DataFrame | None = None,
 ) -> SimOutput:
     """Usable bars -> look-ahead check (whose last call is the signals) -> kernel -> frames and counters.
+    day_rows: a DAY_INPUTS strategy's rows, joined onto the usable bars as in_<column> (dayinputs).
 
     entry_allowed (the firm rules) is a bool mask over the USABLE bars, read at the entry decision bar.
     root defaults to the strategy's. The price-limit rule uses upstream's buffer by default; trials always
@@ -353,7 +356,7 @@ def simulate(
         _check_event_model(event_costs, rule_root, strategy.spec.contracts, inputs.slippage_cents,
                            inputs.event_slippage_cents)  # fmt: skip
     prepared = prepare_bars(frame, inputs)
-    bars = make_bars(prepared.frame)
+    bars = strategy_bars(prepared.frame, strategy, day_rows)
     n = len(bars["ts_event"])
     # E1, E4: random, entry and exit cuts on the run's own bars, the full call last; its Signals is the one
     # the kernel gets (no further generate call), each call on its own copies and params
@@ -554,14 +557,14 @@ def _check_permit(
 
 
 def _load_bars(
-    req: _Request, source: str, seed: int, instruments: InstrumentTable
+    req: _Request, source: str, seed: int, instruments: InstrumentTable, permit: RunPermit | None = None
 ) -> tuple[pl.DataFrame, list[dict[str, object]], list[str]]:
     if source == "synthetic":
         return synthetic_frame(req.root, req.first, req.last, seed=seed), [], []
     gateway = DataGateway(
         load_paths(), load_windows(), load_catalog(), instruments.tick_fixed_of, instruments.price_factor_of
     )
-    frame = gateway.bars(req.root, req.first, req.last)
+    frame = gateway.bars(req.root, req.first, req.last, grant=grant_of_permit(permit))
     files = [
         {"path": r.path, "era": r.era, "sha256": r.sha256, "rows": r.rows, "pe_pin_status": r.pe_pin_status,
          "tick_metadata": r.tick_metadata}
@@ -753,18 +756,12 @@ def run_strategy(
     if event_model is not None:
         event_model.calendar.require_covers(req.first, req.last)
     costs = _costs(req, instruments, cost, fee_schedule)
-    frame, files, data_warnings = _load_bars(req, source, seed, instruments)
+    frame, files, data_warnings = _load_bars(req, source, seed, instruments, permit)
+    rows = run_day_rows(req.strategy, source=source, root=req.root, first=req.first, last=req.last,
+                        frame=frame, seed=seed, grant=grant_of_permit(permit))  # fmt: skip
     inputs = _market_inputs(req, frame, costs)
-    sim = simulate(
-        req.strategy,
-        frame,
-        req.params,
-        inputs,
-        seed=seed,
-        entry_allowed=entry_allowed,
-        root=req.root,
-        event_costs=event_model,
-    )
+    sim = simulate(req.strategy, frame, req.params, inputs, seed=seed, entry_allowed=entry_allowed,
+                   root=req.root, event_costs=event_model, day_rows=rows)  # fmt: skip
     summary = summarize(sim.trades, sim.equity_minute, sim.daily, n_trials=n_trials)
     warnings = _warnings(req, cost_model, costs, sim, data_warnings, event_costs)
     summary |= {"event_windows": event_costs, "warnings": warnings,
@@ -774,7 +771,7 @@ def run_strategy(
         from pfb.analysis.inrun import RunContext, compute_suite  # imports this module: loaded on use
 
         ctx = RunContext(req.strategy, frame, req.params, inputs, seed, entry_allowed, cost_model, req.root,
-                         instruments, sim, n_trials)  # fmt: skip
+                         instruments, sim, n_trials, rows)  # fmt: skip
         summary["suite"], extras, suite_warnings = compute_suite(ctx, suite)
         if suite_warnings:  # a part a known suite error left None: the run stays ok
             summary["warnings"] = [*warnings, *suite_warnings]

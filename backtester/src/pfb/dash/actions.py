@@ -60,6 +60,10 @@ GIB = 1024**3
 DEFAULT_MEM_BYTES = 4 * GIB
 DEFAULT_TIMEOUT_S = 900.0
 KILL_GRACE_S = 5.0
+# at the timeout the group gets SIGTERM first and this long to exit (git removes its index.lock
+# on SIGTERM, never on SIGKILL), then SIGKILL. A ledger line is one write() (pfb.registry.chain), so neither
+# signal can leave half a line.
+TERM_GRACE_S = 30.0
 # glibc reserves up to 8 x cores malloc arenas of 64 MiB of address space each; on a many-core laptop that
 # alone breaks a 6 GiB RLIMIT_AS (a synthetic run aborted in polars' allocator) while two arenas let the same
 # run live under 4 GiB. Address-space reservation only: results do not change. A caller's env overrides it.
@@ -242,20 +246,33 @@ def _json_line(stdout: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-def _kill_group(proc: subprocess.Popen[str]) -> tuple[str, str]:
+def _signal_group(proc: subprocess.Popen[str], signum: int, wait_s: float) -> tuple[str, str] | None:
+    """signum to the child's process group; its output once the child exits within wait_s, else None."""
     with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGKILL)
+        os.killpg(proc.pid, signum)
     try:
-        return proc.communicate(timeout=KILL_GRACE_S)
+        return proc.communicate(timeout=wait_s)
     except subprocess.TimeoutExpired:
-        return "", ""
+        return None
+
+
+def _kill_group(proc: subprocess.Popen[str]) -> tuple[str, str]:
+    """SIGTERM to the group, TERM_GRACE_S to exit, then SIGKILL. A grandchild that outlives
+    the child's own exit after SIGTERM is SIGKILLed with the group all the same."""
+    done = _signal_group(proc, signal.SIGTERM, TERM_GRACE_S)
+    if done is not None:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)  # what is left of the group; the child itself has exited
+        return done
+    return _signal_group(proc, signal.SIGKILL, KILL_GRACE_S) or ("", "")
 
 
 def run_capped(
     argv: Sequence[str], *, env: Mapping[str, str], cwd: Path, timeout_s: float, mem_bytes: int
 ) -> CliResult:
     """argv in a new session (its own process group) with RLIMIT_AS = mem_bytes set in the child before exec
-    and a timeout after which the whole group is killed (SIGKILL). No lock: run_cli holds it."""
+    and a timeout after which the whole group gets SIGTERM, then SIGKILL after TERM_GRACE_S. No lock:
+    run_cli holds it."""
     limits = (mem_bytes, mem_bytes)
     preexec = functools.partial(resource.setrlimit, resource.RLIMIT_AS, limits)
     proc = subprocess.Popen(  # argv is ours: sys.executable and the pfb arguments
@@ -304,7 +321,8 @@ def run_cli(
     - config: where the child reads and writes (see the module docstring): the PFB_DASH_* variables are set
       from it; with this repository's defaults the child is the plain CLI.
     - env: extra variables, applied last (over os.environ, CHILD_DEFAULT_ENV and config's variables).
-    - timeout_s: wall-clock limit; then the child's process group is killed and state is "timeout".
+    - timeout_s: wall-clock limit; then the child's process group gets SIGTERM, SIGKILL after TERM_GRACE_S,
+      and state is "timeout".
     - mem_bytes: RLIMIT_AS of the child (address space, default 4 GiB); an allocation past it fails in the
       child (MemoryError or a refusal of the library), it does not touch the dashboard.
     - lock_path: the machine lock (default lock_path_from(os.environ)); held for the child's whole life. When
@@ -580,10 +598,15 @@ def register_args(hyp_path: Path, *, dry_run: bool = False) -> list[str]:
     return ["hypothesis", "register", str(hyp_path), "--dry-run" if dry_run else "--json"]
 
 
-def trial_args(strategy_path: Path, hyp_path: Path, window_index: int) -> list[str]:
-    """One trial: the hypothesis's [[window]] number window_index (1-based), SPEC defaults."""
-    return ["run", str(strategy_path), "--kind", "trial", "--hypothesis", str(hyp_path), "--window",
-            str(window_index), "--json"]  # fmt: skip
+def trial_args(
+    strategy_path: Path, hyp_path: Path, window_index: int, *, allow_code_change: bool = False
+) -> list[str]:
+    """One trial: the hypothesis's [[window]] number window_index (1-based), SPEC defaults.
+    allow_code_change only after the page's second confirm: every earlier trial of the
+    hypothesis ran other code."""
+    override = ["--allow-code-change"] if allow_code_change else []
+    return ["run", str(strategy_path), "--kind", "trial", "--hypothesis", str(hyp_path), *override,
+            "--window", str(window_index), "--json"]  # fmt: skip
 
 
 def dry_run_of(result: CliResult) -> DryRun:
@@ -664,11 +687,13 @@ def run_trials(
     timeout_s: float = TRIAL_TIMEOUT_S,
     mem_bytes: int = TRIAL_MEM_BYTES,
     lock_path: Path | None = None,
+    allow_code_change: bool = False,
 ) -> tuple[StepResult, ...]:
     """Step 4's confirm: under one machine lock, (1) both files committed at HEAD and the tree clean, else
     nothing is called; (2) `pfb hypothesis register <file>` unless registered; (3) `pfb run <strategy> --kind
     trial --hypothesis <file> --window k --json` for each k, stopping at the first failure. Each trial is
-    N + 1. on_step(name) is called before each child starts (progress)."""
+    N + 1. on_step(name) is called before each child starts (progress). allow_code_change gives each trial
+    --allow-code-change, only after the page's own confirm of the code change."""
     notify = on_step or (lambda _name: None)
     with machine_lock(lock_path or lock_path_from(os.environ)) as held:
         if not held:
@@ -689,8 +714,8 @@ def run_trials(
                 return tuple(steps)
         for index in window_indexes:
             notify(f"{STEP_TRIAL}, window {index}")
-            result = _run_unlocked(trial_args(strategy_path, hyp_path, index), config=config, env=env,
-                                   timeout_s=timeout_s, mem_bytes=mem_bytes)  # fmt: skip
+            argv = trial_args(strategy_path, hyp_path, index, allow_code_change=allow_code_change)
+            result = _run_unlocked(argv, config=config, env=env, timeout_s=timeout_s, mem_bytes=mem_bytes)
             steps.append(trial_step(result, index))
             if not steps[-1].ok:
                 break

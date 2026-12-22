@@ -20,6 +20,11 @@ from pfb.instruments.table import UnknownRoot
 
 ONE_ROOT_PER_GROUP = ("NQ", "ZN", "6E", "CL", "GC", "ZC", "HE", "MBT")
 STITCH = date(2019, 5, 1)
+PE_LAST = date(2026, 6, 19)  # the upstream extraction's last trade date (crypto: its own cal.last)
+
+
+def pe_last(cal: calmod.GroupCalendar) -> date:
+    return cal.last if cal.group == "crypto" else PE_LAST
 
 
 def utc(y: int, mo: int, d: int, h: int, mi: int) -> int:
@@ -249,7 +254,7 @@ def test_unknown_root_raises() -> None:
     ("root", "first", "last"),
     [
         ("NQ", date(2010, 5, 31), date(2010, 6, 2)),
-        ("NQ", date(2026, 6, 19), date(2026, 6, 22)),
+        ("NQ", date(2028, 12, 29), date(2029, 1, 2)),
         ("MBT", date(2019, 4, 30), date(2019, 5, 2)),
     ],
 )
@@ -262,7 +267,7 @@ def test_outside_coverage_raises(root: str, first: date, last: date) -> None:
 
 def test_instant_outside_coverage_raises() -> None:
     with pytest.raises(CalendarCoverageError):
-        sessions.trade_days_of("NQ", np.array([utc(2026, 6, 20, 12, 0)], dtype=np.int64))
+        sessions.trade_days_of("NQ", np.array([utc(2029, 1, 2, 12, 0)], dtype=np.int64))
 
 
 def test_session_window_refuses_non_trade_date_and_bad_name() -> None:

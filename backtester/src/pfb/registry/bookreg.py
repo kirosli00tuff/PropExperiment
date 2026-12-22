@@ -38,6 +38,7 @@ from pfb.registry.api import (
     require_events_id,
 )
 from pfb.registry.bookfile import (
+    CORRELATION_SOURCE_KEY,
     BookHypothesis,
     BookMember,
     derived_power,
@@ -193,6 +194,7 @@ def book_body(book: BookHypothesis, hyp_rel: str, facts: Sequence[HypothesisFact
             "derived": derived.to_json(),
             "member_correlation": book.member_correlation,
             "member_correlation_reason": book.member_correlation_reason,
+            **({} if book.correlation is None else {CORRELATION_SOURCE_KEY: book.correlation.to_json()}),
         },
         SEED_KEY: book.lookahead_seed,  # hypothesis record tier 3
         SEED_REASON_KEY: book.lookahead_seed_reason,
@@ -213,14 +215,24 @@ def _builder(book: BookHypothesis, body: Mapping[str, Any], config: RegistryConf
     return build
 
 
-def register_book(path: Path, config: RegistryConfig, facts: Sequence[HypothesisFacts]) -> LedgerLine:
-    """Append the book's hypothesis record (N unchanged); the first refusal is raised."""
+def book_prelock(
+    path: Path, config: RegistryConfig, facts: Sequence[HypothesisFacts]
+) -> tuple[BookHypothesis, dict[str, Any]]:
+    """register_book's checks outside the lock (factored out unchanged): the parsed book and its
+    record body without power; the first refusal is raised."""
     book, hyp_rel = load_book(path, config)
     require_committed(config.repo_root, hyp_rel)
     refusals = member_refusals(book, facts, config)
     if refusals:
         raise refusals[0]
-    build = _builder(book, book_body(book, hyp_rel, facts), config)
+    return book, book_body(book, hyp_rel, facts)
+
+
+def register_book(path: Path, config: RegistryConfig, facts: Sequence[HypothesisFacts]) -> LedgerLine:
+    """Append the book's hypothesis record (N unchanged); the first refusal is raised."""
+    book, body = book_prelock(path, config, facts)
+    _refuse_confirmation(book)
+    build = _builder(book, body, config)
     return locked_append(config.registry_path, build, _validate, anchor=ledger_anchor(config))
 
 
@@ -230,6 +242,7 @@ def book_refusals(
     """register_book's checks with nothing appended: every refusal found (the file's, each member's, then
     the in-lock ones on a replay of the whole ledger with the would-be record)."""
     book, hyp_rel = load_book(path, config)
+    _refuse_confirmation(book)
     out: list[RegistryError] = []
     try:
         require_committed(config.repo_root, hyp_rel)
@@ -241,6 +254,11 @@ def book_refusals(
     except RegistryError as exc:
         out.append(exc)
     return out
+
+
+def _refuse_confirmation(book: BookHypothesis) -> None:
+    if book.confirmation is not None:
+        raise BadRequest(f"book {book.id!r} declares [confirmation]: it registers as a confirmation read")
 
 
 @dataclass(frozen=True)

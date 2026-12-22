@@ -3,13 +3,17 @@
 pfb is a futures backtester with prop-firm economics. Every configuration evaluated on real data is a counted
 trial in ledger/registry.jsonl (one global N). This page is the quick start; the binding rules are
 docs/TRIALS.md, the result keys docs/result.schema.json, the suite docs/ANALYSIS_SUITE.md. The CLI, the MCP
-server (`.mcp.json`, `python -m pfb.mcp`) and the dashboard all call one service layer, `pfb.app`.
+server (`.mcp.json`, `python -m pfb.mcp`), the dashboard and the local web app all call one service layer, `pfb.app`.
+
+This folder is backtester/ inside the combined PropExperiment repository. Run every command on this page from
+backtester/; paths are relative to it. An MCP client must start the server there too.
 
 ## Setting up
 
     uv sync                       # Python 3.12, dependencies from uv.lock
     uv run pfb demo               # synthetic demo store, check, run and prop MC; N unchanged
     uv run pfb demo --dash        # then the dashboard on http://127.0.0.1:8501
+    uv run pfb app                # the local web app: prints its address with a one-time token and opens it
     uv run ruff check . && uv run pyright && uv run pytest -q   # what CI runs
 
 Without config/paths.toml every command uses the synthetic demo store (data/demo/, built by `pfb demo`) and
@@ -18,7 +22,7 @@ config/paths.toml (git-ignored), point it at your stores and run `pfb data catal
 anything derived from it row by row, runs/ or data/; a hygiene test fails on tracked parquet, dbn or npy files.
 An MCP client finds the server in .mcp.json; its tools are list_instruments, list_firms,
 describe_strategy_template, validate_strategy, register_hypothesis, run_backtest, run_prop_mc, get_run,
-compare_runs and trial_count, each returning the same objects as the CLI's --json.
+compare_runs, trial_count and book_report, each returning the same objects as the CLI's --json.
 
 ## Quick start
 
@@ -29,7 +33,10 @@ compare_runs and trial_count, each returning the same objects as the CLI's --jso
     pfb hypothesis register hypotheses/h_my_orb.toml            # schema "pfb.hypothesis/2"; N unchanged; --json prints the record
     pfb run strategies/my_orb.py --kind trial --hypothesis hypotheses/h_my_orb.toml --json   # N + 1
     pfb prop <run_id> --firm topstep --plan combine_xfa_standard --size 50k --mc 20000 --seed 1 --json
+    pfb book <book_id> --prop-mc 20000 --prop-seed 1   # a registered book read as one test (pfb.book/1); reads only
     pfb registry status                           # N, open runs, hypotheses
+    pfb app --no-browser                          # local API and web page on 127.0.0.1; Ctrl-C stops it
+    uv run --no-sync python scripts/confirm_verdict.py --read <j> --dry-run   # a confirmation read's verdict; writes nothing
 
 A strategy is one file: SPEC (root, bar_minutes, session, contracts, params with default and grid) and
 `generate(bars, params)` returning entry_long, entry_short, exit (bool) and stop_ticks, target_ticks (int64
@@ -67,6 +74,25 @@ assumed independent: members on one root (MNQ and NQ count as one), or on one st
 overlap move together, so their SD adds linearly; [power] must state member_correlation (0 to 1, across
 the remaining groups) and a non-empty member_correlation_reason. State trade_sd_cents at or above the
 derived figure rounded up to the cent (the dry run's PowerFlattered message prints it).
+`pfb book <book_id>` (MCP `book_report`, GET /api/v1/books/<id>) reads the book once every member has an ok
+run: one JSON object (schema "pfb.book/1") with the pooled daily net under the plan's eval cap (a member trade that
+would lift open size above it is skipped whole, in member order; micro 1 unit, mini 10) and without it, the gate
+(the DSR at the live N, or the confirmation verdict of record), clause 8 at the realized trades, the rho check
+against [book.correlation], the cap breaches and, with --prop-mc and --prop-seed, the prop row of [book].account.
+It prints no per-date row, appends nothing and adds nothing to N.
+
+`pfb app` serves the built page (app/web/dist, committed, so no Node is needed) and the local API (/api/v1) from one
+process on 127.0.0.1; every request needs the token of that launch. It downloads nothing. A trial started there needs
+the same registered hypothesis and committed files as on the CLI, and a confirm step that names N before and after.
+After an edit under app/web/src, rebuild with `cd app/web && npm ci && npm test && npm run build` and commit
+dist/ with it (with NODE_ENV=production set, use `npm ci --include=dev`; never build with NODE_ENV=development,
+which writes local file paths into the bundle). The native window over the same API is app/desktop (README.md).
+
+A confirmation read (docs/TRIALS.md section 9; design docs/design/GATE_V2.md) is a one-time test on data nothing in the
+program has read. A hypothesis file declares it with a [confirmation] table. Registering it spends its index for good:
+there is no re-run, no second read on a window and no member change. Register one only when the owner of the ledger has
+decided to; an agent never does it on its own. scripts/confirm_verdict.py is the only source of the verdict.
+The ledger here holds no confirmation read.
 
 ## The result contract ("pfb.result/1"; each run's runs/<run_id>/result.json)
 
@@ -97,6 +123,15 @@ the stated one, or None while one is stated (with the reason); every draw of the
 equal (draw sd 0: the percentile says nothing).
 A prop record's warnings starting "rule unknown, assumed:" name a rule value the firm does not publish that the
 run assumed (the figure holds only under it); "rule not modelled:" names a firm feature the figure leaves out.
+
+## Two real strategies as examples
+
+strategies/s1_nq_noise_vwap.py and strategies/k03_nq_noise.py (K03; k03_mnq_noise.py is its micro-contract twin), with
+their files in hypotheses/, show a complete strategy and hypothesis. Their results on real data are in
+../research/s1_k03_results.md: neither cleared the gate. Here they run on synthetic bars only:
+
+    pfb check strategies/s1_nq_noise_vwap.py
+    pfb run strategies/s1_nq_noise_vwap.py --kind synthetic --json
 
 ## Worked examples (synthetic data; real output from this tree, trimmed)
 
@@ -146,6 +181,10 @@ directory was empty, so no number comes from any earlier ledger. Run ids and tim
   store or a raw .dbn file yourself. A hypothesis whose window touches a closed window is refused.
 - Every trial counts: a trial's begin raises N before the engine runs, and a crash still counts. Use
   synthetic runs to develop; run a trial only for a registered hypothesis, inside its grid and budget.
+- Code identity (TRIALS.md C2): an edit of any *.py under src/pfb changes code_sha256 and so every
+  config_id. A trial of a hypothesis whose earlier trials all ran other code is refused before begin
+  (CodeChanged). Rerun it with `--allow-code-change` (app and MCP: `allow_code_change=True`) only when
+  counting its configurations again is intended: N rises as for any new configuration, inside the budget.
 - The suite is fixed by the hypothesis: cost stress, baseline, walk-forward, neighbourhood, sizing and the
   prop plans are declared before any trial and are outputs of the one configuration (TRIALS.md C4).
 - Event costs: `event_costs = "on"` in a hypothesis's [cost] (book-based models only) prices every fill
@@ -159,13 +198,15 @@ directory was empty, so no number comes from any earlier ledger. Run ids and tim
 - No result is read to pick a configuration: no prop figure, suite figure or comparison (`compare_runs`)
   chooses, adds or orders configurations. The DSR deflates for N; report N with every figure.
 - `pfb registry verify` hashes every run folder against its result record; `pfb prop` refuses a folder
-  that does not match (ArtifactMismatch) and, on a trial, a --ledger or --firms-dir other than the
-  repository's (TrialInputsNotRepository).
+  that does not match (ArtifactMismatch), the folder of a run with a begin record and no result record
+  (RunNotFinished: the runner writes a folder only after the result) and, on a trial, a --ledger or
+  --firms-dir other than the repository's (TrialInputsNotRepository).
 - Bar stores are read-only to pfb: nothing writes into a store, and only the gateway opens one. No paid data
   API call, no broker code and no credentials in the repository; keys stay in a git-ignored .env.
+- Never-read window: config/confirmation_windows.toml (a made-up demo window here) is refused on every bar read except
+  the registered confirmation read it was opened for. Never work around that refusal.
 - The ledger is append-only. Synthetic runs (the demo included) append records but add nothing to N; reset a
   working copy with `git checkout ledger/registry.jsonl`. `pfb registry genesis` starts a ledger at N 0; an
   optional [upstream] root in config/paths.toml (an earlier research checkout with an append-only trial ledger,
   ledger/trial_registrations.jsonl and ledger/trial_amendments.jsonl) counts that ledger's trials into N, and
   `pfb registry sync` imports its new lines; without it, nothing is imported.
-

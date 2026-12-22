@@ -51,11 +51,11 @@ from pfb.prop.days import (
     DAILY_FILE,
     EQUITY_COLUMNS,
     EQUITY_FILE,
-    TRADE_COLUMNS,
     TRADES_FILE,
     _assemble,
     _fill_sides,
     _read,
+    _read_trades,
     _yyyymmdd,
     check_day_paths,
     day_paths_from_run,
@@ -246,7 +246,7 @@ def _load_run(run_dir: Path, cpm: int) -> _Run:
         raise PoolError(f"{run_dir.name}: {exc}") from exc
     equity = _read(run_dir / EQUITY_FILE, EQUITY_COLUMNS)
     daily = _read(run_dir / DAILY_FILE, DAILY_COLUMNS)
-    trades = _read(run_dir / TRADES_FILE, TRADE_COLUMNS)
+    trades = _read_trades(run_dir / TRADES_FILE)
     ts = equity["ts_event"].to_numpy().astype(np.int64)
     minute_dates = _yyyymmdd(equity["trade_date"], EQUITY_FILE)
 

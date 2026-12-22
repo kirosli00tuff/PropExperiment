@@ -135,14 +135,21 @@ class WindowTable:
     def closed_windows_for(self, root: str) -> tuple[ClosedWindow, ...]:
         return tuple(w for w in self.windows if w.applies_to(root))
 
+    def request_hits(self, root: str, first: date, last: date) -> tuple[str, ...]:
+        """Ids of the closed windows of the root whose label range [first, last] touches, in table order."""
+        return tuple(w.id for w in self.closed_windows_for(root) if w.touches_labels(first, last))
+
     def request_refusal(self, root: str, first: date, last: date) -> ClosedWindowRefused | None:
-        """The refusal for a request whose trade-date range touches a closed label range, else None."""
+        """The refusal for a request whose trade-date range touches a closed label range, else None; its
+        window_ids name every touched window."""
         hits = [w for w in self.closed_windows_for(root) if w.touches_labels(first, last)]
         if not hits:
             return None
         ids = ", ".join(w.id for w in hits)
         return ClosedWindowRefused(
-            hits[0].id, f"{root} {first}..{last} touches closed window(s) {ids} ({hits[0].kind})"
+            hits[0].id,
+            f"{root} {first}..{last} touches closed window(s) {ids} ({hits[0].kind})",
+            tuple(w.id for w in hits),
         )
 
     def open_ranges(self, root: str, first: date, last: date) -> tuple[tuple[date, date], ...]:
@@ -155,11 +162,16 @@ class WindowTable:
         return tuple(sorted(spans))
 
     def first_closed_row(
-        self, root: str, frame: pl.DataFrame, label_col: str, ts_col: str
-    ) -> tuple[str, int] | None:
-        """(window id, rows) of the first window closing any row of frame, else None."""
+        self, root: str, frame: pl.DataFrame, label_col: str, ts_col: str, *,
+        lifted: frozenset[str] = frozenset(), exempt: pl.Expr | None = None,
+    ) -> tuple[str, int] | None:  # fmt: skip
+        """(window id, rows) of the first window closing any row of frame, else None. A window whose id is in
+        lifted does not close a row exempt marks (pfb.data.lift: a verified grant's rows inside its W)."""
         for window in self.closed_windows_for(root):
-            hits = frame.select(window.row_expr(label_col, ts_col).sum()).item()
+            closes = window.row_expr(label_col, ts_col)
+            if exempt is not None and window.id in lifted:
+                closes = closes & ~exempt
+            hits = frame.select(closes.sum()).item()
             if hits:
                 return window.id, int(hits)
         return None

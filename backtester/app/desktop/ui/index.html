@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>PFB Backtester</title>
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <main class="card" aria-live="polite">
+    <h1 class="brand">PFB Backtester</h1>
+
+    <section id="view-loading" class="view" data-view="loading">
+      <p class="muted">Loading</p>
+    </section>
+
+    <section id="view-setup" class="view" data-view="setup" hidden>
+      <h2 id="setup-title">Choose the repository</h2>
+      <p class="muted">The backtester folder of the repository on this computer (the one that holds pyproject.toml). Its Python environment and built web app are used as they are.</p>
+      <form id="setup-form" autocomplete="off" novalidate>
+        <label for="repo-path">Repository folder</label>
+        <input id="repo-path" name="repo-path" type="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+        <p id="check-result" class="check" data-state="idle" role="status"></p>
+        <div class="actions">
+          <button id="btn-start" type="submit" class="primary" disabled>Start</button>
+          <button id="btn-setup-quit" type="button">Quit</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="view-starting" class="view" data-view="starting" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <h2 id="starting-title">Starting</h2>
+      <p id="starting-message" class="muted"></p>
+    </section>
+
+    <section id="view-error" class="view" data-view="error" hidden>
+      <h2>Could not start</h2>
+      <p id="error-message" class="error-text"></p>
+      <pre id="error-tail" class="tail" hidden></pre>
+      <div class="actions">
+        <button id="btn-retry" type="button" class="primary">Retry</button>
+        <button id="btn-change" type="button">Change repository</button>
+        <button id="btn-error-quit" type="button">Quit</button>
+      </div>
+    </section>
+  </main>
+  <script src="shell.js"></script>
+</body>
+</html>

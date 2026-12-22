@@ -1,0 +1,37 @@
+# config/confirmation_windows.toml: the designated never-read window. A made-up window for the demo.
+#
+# Binding on every bar read and every day-input read. The DataGateway refuses (raises, never filters) any
+# request or returned row that falls in a window below, on every path, unless the call carries a confirmation
+# grant that the gateway itself verifies against the ledger: a registered confirmation read that has begun and
+# has no verdict of record, the root is one of its members' roots, every row lies inside its window W, and
+# (form t) today is after W's last trade date or (form e) every row's trade date is before today.
+# This file's sha256 is pinned in src/pfb/data/confirmwindows.py; a change here without the matching pin fails
+# closed (ConfirmationTableMismatch). With your own data, set your own window and update the pin in the same
+# change.
+#
+# How a row of root R is matched against a window (R matches when products is ["*"] or lists R), exactly as a
+# closed window of config/closed_windows.toml is matched:
+#   1. by label: first_trade_date <= the stored CME trade_date <= last_trade_date (both inclusive);
+#   2. by time:  utc_start <= ts_event (the bar open, UTC) < utc_end.
+# Either match puts the row in the window. A request is refused when its trade-date range touches a label range.
+# utc_start is one minute after the 16:00 CT close of the trade date before the window, so a row stamped after
+# that close but labelled earlier is refused too. A row matched by time but labelled outside a grant's W is
+# refused.
+#
+# Closed windows stay binding under a grant: the gateway checks config/closed_windows.toml FIRST, and a grant
+# lifts only the ids of pfb.data.lift.LIFTABLE_CLOSED_WINDOWS (demo_holdout_tail, which covers this window), only
+# inside its W.
+# A begun W stays refused to everything else for good and can never be a confirmation window again for any root
+# (strict form, R6(d)).
+
+schema = "pfb.confirmation_windows/1"
+
+[[window]]
+id = "demo_confirmation_window"
+products = ["*"]
+first_trade_date = "2027-03-04"
+last_trade_date = "2099-12-31"
+utc_start = "2027-03-03T22:01:00Z"
+utc_end = "2099-12-31T23:00:00Z"
+kind = "designated never-read"
+note = "Made up. No run, check, script, dashboard or app call reads a bar or day-input row dated in it except the registered confirmation read it was opened for."

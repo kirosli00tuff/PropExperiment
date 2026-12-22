@@ -229,19 +229,48 @@ def _spec_json(spec: Any) -> JsonDict:
 def validate_strategy(path: str, *, seed: int = PROGRAM_LOOKAHEAD_SEED) -> JsonDict:
     """The lint, the load and the look-ahead check on synthetic bars (seeded); logs nothing. A seed other
     than the program seed is marked: such a check stands for no trial's, which runs
-    its own step 1 at its hypothesis's lookahead_seed."""
+    its own step 1 at its hypothesis's lookahead_seed. A DAY_INPUTS strategy is checked on seeded synthetic
+    day inputs first, then its table is verified (a refusal is CheckRefused, its own DayInputsError name)."""
     from pfb.runner.api import checked_strategy, lookahead_signal, step1_warnings
 
     with _refusals():
         deps = _deps()
         strategy, resolved, warnings = checked_strategy(_repo_path(path).resolve(), deps, None, seed)
     marked = [] if seed == PROGRAM_LOOKAHEAD_SEED else [not_program_seed_text(seed)]
-    return {
+    out: JsonDict = {
         "schema": "pfb.validation/1", "strategy": str(path), "ok": True, "sha256": strategy.sha256,
         "spec": _spec_json(strategy.spec), "params": resolved,
         "warnings": [*step1_warnings(warnings), *marked], "lookahead_signal": lookahead_signal(warnings),
         "seed": seed, "program_seed": seed == PROGRAM_LOOKAHEAD_SEED,
     }  # fmt: skip
+    return _with_day_inputs_table(out, strategy, deps)
+
+
+class CheckRefused(Refused):
+    """`pfb check` of a DAY_INPUTS strategy: the lint, load and look-ahead check passed (``validation``, the
+    object printed first), then the table check refused it under its own DayInputsError name."""
+
+    def __init__(self, code: str, reason: str, validation: JsonDict) -> None:
+        super().__init__(code, reason)
+        self.validation = validation
+
+
+def _with_day_inputs_table(out: JsonDict, strategy: Any, deps: Any) -> JsonDict:
+    """A strategy without DAY_INPUTS: the object unchanged. Else the table is checked AFTER the look-ahead
+    check (pfb.engine.dayinputs.check_strategy_table) and the object gains "day_inputs"; a refusal is a
+    CheckRefused that carries the object with "verified" false."""
+    from pfb.engine.dayinputs import check_strategy_table
+    from pfb.engine.strategy import DayInputsError
+
+    day = getattr(strategy, "day_inputs", None)
+    if day is None:
+        return out
+    try:
+        check_strategy_table(strategy, deps.day_inputs_root)
+    except DayInputsError as exc:
+        failed = {**out, "day_inputs": {"table": day.table, "sha256": day.sha256, "verified": False}}
+        raise CheckRefused(type(exc).__name__, str(exc), failed) from exc
+    return {**out, "day_inputs": {"table": day.table, "sha256": day.sha256, "verified": True}}
 
 
 def not_program_seed_text(seed: int) -> str:
@@ -257,7 +286,7 @@ def register_hypothesis(path: str) -> JsonDict:
     from pfb.runner.register import register
 
     with _refusals():
-        line = register(_repo_path(path), _deps(), context().firms_dir)
+        line = register(_repo_path(path), _deps(), context().firms_dir, runs_dir=context().runs_dir)
     record = dict(line.record)
     return {"schema": "pfb.registration/1", "hypothesis_id": record["hypothesis_id"], "n": record["n_after"],
             "record_sha256": line.sha256, "record": record}  # fmt: skip
@@ -411,11 +440,12 @@ def _ledger_lines(ledger: Path, run_id: str) -> _Lines:
 
 def _hypothesis_record(ledger: Path, hypothesis_id: Any) -> Mapping[str, Any] | None:
     from pfb.prop.service import ledger_records
+    from pfb.registry.confirmkeys import HYPOTHESIS_KINDS
 
     found = [
         r
         for r in ledger_records(ledger, "hypothesis_id", str(hypothesis_id))
-        if r.get("kind") == "hypothesis"
+        if r.get("kind") in HYPOTHESIS_KINDS  # a confirm_read is a hypothesis record too
     ]
     return found[0] if found else None
 
@@ -492,6 +522,7 @@ def run_backtest(
     baseline: bool = True,
     walk_forward: bool = True,
     neighbourhood: bool = False,
+    allow_code_change: bool = False,
 ) -> JsonDict:
     """Run one strategy through pfb.runner (a trial counts in N), save and return its result contract.
 
@@ -501,7 +532,8 @@ def run_backtest(
     seed: a synthetic or engine_check run's seed (None: 0); a trial's is its hypothesis's lookahead_seed, and
     a seed given that differs from it is refused. firm, plan (the plan file stem, e.g.
     "combine_xfa_standard_50k") and mc run the prop Monte Carlo of a synthetic or engine_check run at the
-    run's seed."""
+    run's seed. allow_code_change begins a trial although every earlier trial of its hypothesis began at
+    another code_sha256 (otherwise refused before begin, CodeChanged; N rules unchanged)."""
     from pfb.runner.api import RUNNER_KINDS, run
     from pfb.runner.neighbours import run_with_neighbours
 
@@ -523,6 +555,7 @@ def run_backtest(
             "fees": None if is_trial and fees == DEFAULT_FEES else fees,
             "cost_model": None if is_trial and cost_model == DEFAULT_COST_MODEL else cost_model,
             "suite": None if is_trial else _suite(stress, baseline, walk_forward, neighbourhood),
+            "allow_code_change": allow_code_change,
         }  # fmt: skip
         if _wants_neighbours(kind, hyp_path, neighbourhood):
             found = run_with_neighbours(_repo_path(strategy), **common)
@@ -644,7 +677,24 @@ def trial_count() -> JsonDict:
         "schema": "pfb.trial_count/1", "n": report.n, "n_pe": report.n_pe, "n_local": report.n_local,
         "records": report.records, "pe_in_sync": report.pe_in_sync, "open_runs": list(report.open_runs),
         "hypotheses": list(report.hypotheses),
+        "confirmation": dict(report.confirmation),  # confirmation reads, counted apart from N
     }  # fmt: skip
+
+
+def book_report(hypothesis_id: str, *, prop_mc: int | None = None, prop_seed: int | None = None) -> JsonDict:
+    """`pfb book`: the pfb.book/1 object of a registered schema-3 book (pfb.book.report; TRIALS.md section 8):
+    the capped pooled daily net of its members' ok runs (hash-checked), the discovery gate at the live N, the
+    confirmation verdict of record when the book is a confirmation read's member, clause 8, the rho check, the
+    cap breaches and, with prop_mc and prop_seed, the prop Monte Carlo under [book].account. Reads only."""
+    from pfb.book.errors import BookRefused
+    from pfb.book.report import book_report as report
+
+    try:
+        with _refusals():
+            return report(_registry_config(), hypothesis_id, context().runs_dir, prop_mc=prop_mc,
+                          prop_seed=prop_seed, firms_dir=context().firms_dir)  # fmt: skip
+    except BookRefused as exc:
+        raise Refused(exc.code, exc.reason) from exc
 
 
 def refusal_json(exc: Refused) -> JsonDict:

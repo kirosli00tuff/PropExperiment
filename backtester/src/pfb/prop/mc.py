@@ -76,6 +76,7 @@ class _ScalarBatch:
     days: np.ndarray
     payouts_trader_cents: np.ndarray  # per-path total
     first_payout_day: np.ndarray
+    n_payouts: np.ndarray  # payouts taken per path (0 on an evaluation batch)
 
 
 def _scalar_eval_many(plan: Any, days: DayPaths, seqs: np.ndarray, *,
@@ -85,7 +86,8 @@ def _scalar_eval_many(plan: Any, days: DayPaths, seqs: np.ndarray, *,
     outs = [rules.simulate_eval(plan, days, row, soft_daily_loss=soft_daily_loss) for row in seqs]
     zeros = np.zeros(len(outs), dtype=np.int64)
     return _ScalarBatch(np.array([o.end for o in outs], dtype=np.int64),
-                        np.array([o.days for o in outs], dtype=np.int64), zeros, zeros - 1)  # fmt: skip
+                        np.array([o.days for o in outs], dtype=np.int64), zeros, zeros - 1,
+                        zeros)  # fmt: skip
 
 
 def _scalar_funded_many(plan: Any, days: DayPaths, seqs: np.ndarray, *,
@@ -97,6 +99,7 @@ def _scalar_funded_many(plan: Any, days: DayPaths, seqs: np.ndarray, *,
         np.array([o.end for o in outs], dtype=np.int64), np.array([o.days for o in outs], dtype=np.int64),
         np.array([sum(o.payouts_trader_cents) for o in outs], dtype=np.int64),
         np.array([o.first_payout_day for o in outs], dtype=np.int64),
+        np.array([len(o.payouts_gross_cents) for o in outs], dtype=np.int64),
     )  # fmt: skip
 
 
@@ -190,6 +193,9 @@ class MCResult:
     plan_file_sha256: str | None = None  # the file hash; differs from plan_sha256 under overrides (N10)
     plan_overrides: tuple[tuple[str, Any], ...] = ()  # the sensitivity overrides (config.with_values)
     trial: bool = field(default=False)  # never a trial (PROP_MC.md section 4)
+    # mean payouts taken per purchase (over every path, 0 where the attempt failed), descriptive;
+    # None on results built before it. Reads the funded batch's n_payouts and changes no other output.
+    payout_count: Estimate | None = None
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), sort_keys=True, indent=2)
@@ -210,6 +216,10 @@ class _PathOutcomes:
     funded_padded: np.ndarray  # bool: the funded life ran into the -1 padding
     trader_cents: np.ndarray
     first_payout_day: np.ndarray
+    n_payouts: np.ndarray  # 0 where not passed; PAYOUTS_UNKNOWN where the funded batch had no n_payouts
+
+
+PAYOUTS_UNKNOWN = -1
 
 
 def _arr(batch: Any, name: str) -> np.ndarray:
@@ -230,6 +240,13 @@ def _trader_total(batch: Any) -> np.ndarray:
     raise TypeError(f"{name} must be 1-d or 2-d, got shape {arr.shape}")
 
 
+def _payout_counts(batch: Any, n: int) -> np.ndarray:
+    """Payouts taken per path: the batch's n_payouts, else PAYOUTS_UNKNOWN (a batch without the field)."""
+    if hasattr(batch, "n_payouts"):
+        return _arr(batch, "n_payouts")
+    return np.full(n, PAYOUTS_UNKNOWN, dtype=np.int64)
+
+
 def _fee_by_days(fn: Callable[[int], int], days: np.ndarray) -> np.ndarray:
     """Apply a fee function of a day count to every path (computed once per distinct count)."""
     if days.size == 0:
@@ -247,7 +264,7 @@ def _run_chunk(plan: Any, days: DayPaths, seqs: np.ndarray, h_e: int, h_f: int, 
     ev = engine.eval_many(plan, days, eseq, soft_daily_loss=soft_daily_loss)
     end, used = _arr(ev, "end"), _arr(ev, "days")
     f_end = np.full(n, -1, dtype=np.int64)
-    f_days, trader, first_pay = (np.zeros(n, dtype=np.int64) for _ in range(3))
+    f_days, trader, first_pay, n_pay = (np.zeros(n, dtype=np.int64) for _ in range(4))
     f_pad = np.zeros(n, dtype=bool)
     passed = np.flatnonzero(end == END_PASS)
     if want_funded and passed.size:
@@ -257,9 +274,10 @@ def _run_chunk(plan: Any, days: DayPaths, seqs: np.ndarray, h_e: int, h_f: int, 
         f_end[passed], f_days[passed] = _arr(fb, "end"), _arr(fb, "days")
         trader[passed] = _trader_total(fb)
         first_pay[passed] = _arr(fb, "first_payout_day")
+        n_pay[passed] = _payout_counts(fb, passed.size)
         f_pad[passed] = padded_paths(fseq) & (f_end[passed] == END_TIMEOUT)
     e_pad = padded_paths(eseq) & (end == END_TIMEOUT)
-    return _PathOutcomes(end, used, e_pad, f_end, f_days, f_pad, trader, first_pay)
+    return _PathOutcomes(end, used, e_pad, f_end, f_days, f_pad, trader, first_pay, n_pay)
 
 
 def _concat(parts: list[_PathOutcomes]) -> _PathOutcomes:
@@ -584,6 +602,7 @@ def _assemble(run: dict[str, Any], plan: Any, days: DayPaths, po: _PathOutcomes,
         cost_per_attempt=costs[0], cost_to_funded=costs[1], cost_to_funded_with_resets=costs[2],
         funded_ev=_flag(funded_ev, fund_pad), p_breach_before_first_payout=_flag(p_breach, fund_pad),
         ev_per_purchase=_flag(ev_purchase, eval_pad or fund_pad),
+        payout_count=_flag(_payout_count(po, passed, want_funded, n_paths), eval_pad or fund_pad),
         eval_ends=_end_counts(po.eval_end),
         funded_ends=_end_counts(po.funded_end[passed == 1]) if want_funded else {},
         counts=counts, warnings=tuple(warnings),
@@ -627,6 +646,15 @@ def _ev_per_purchase(po: _PathOutcomes, fees: _Fees, passed: np.ndarray, want_fu
     if fees.first is None or fees.funded is None or fees.activation is None:
         return _missing(n_paths, "every fee (one is unknown)")
     return mean_se(passed * (po.trader_cents - fees.activation - fees.funded) - fees.first)
+
+
+def _payout_count(po: _PathOutcomes, passed: np.ndarray, want_funded: bool, n_paths: int) -> Estimate:
+    """Mean payouts per purchase (passed x payouts taken, over every path) with its SE; descriptive only."""
+    if not want_funded:
+        return _missing(n_paths, "the funded phase (not run)")
+    if bool((po.n_payouts[passed == 1] == PAYOUTS_UNKNOWN).any()):
+        return _missing(n_paths, "n_payouts from the funded engine (the engine does not report it)")
+    return mean_se(passed * po.n_payouts)
 
 
 def _funded_estimates(po: _PathOutcomes, passed: np.ndarray, fees: _Fees, want_funded: bool, n_pass: int,

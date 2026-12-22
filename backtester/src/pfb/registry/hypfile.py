@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 from pfb.analysis.spec import SuiteSpec
 from pfb.registry.chain import sha256_hex
+from pfb.registry.confirmdecl import ConfirmationDecl, parse_confirmation
 from pfb.registry.errors import HypothesisInvalid, LookaheadSeedUnexplained, ZeroSlippage
 from pfb.registry.inputs import (
     EVENT_COSTS_ENGINE_WIRED,
@@ -68,7 +69,8 @@ MIN_RAW_KURTOSIS = 1.0
 SECONDARY_KEYS = frozenset({"prop_plans", "prop_mc", "prop_seed"})
 LOOKAHEAD_SEED_KEY = "lookahead_seed"
 LOOKAHEAD_SEED_REASON_KEY = "lookahead_seed_reason"  # why another seed is needed
-OPTIONAL_KEYS = frozenset({LOOKAHEAD_SEED_KEY, LOOKAHEAD_SEED_REASON_KEY})
+CONFIRMATION_TABLE_KEY = "confirmation"  # optional [confirmation] (pfb.registry.confirmdecl)
+OPTIONAL_KEYS = frozenset({LOOKAHEAD_SEED_KEY, LOOKAHEAD_SEED_REASON_KEY, CONFIRMATION_TABLE_KEY})
 PROGRAM_LOOKAHEAD_SEED = 0  # the one program-wide look-ahead seed (template, `pfb check`, every default)
 DEFAULT_LOOKAHEAD_SEED = PROGRAM_LOOKAHEAD_SEED
 TEST_BUDGET = 1
@@ -150,6 +152,7 @@ class Hypothesis:
     secondary: SecondaryDecl
     lookahead_seed: int = DEFAULT_LOOKAHEAD_SEED
     lookahead_seed_reason: str = ""
+    confirmation: ConfirmationDecl | None = None  # the optional [confirmation] table
 
     @property
     def grid_points(self) -> int:
@@ -455,7 +458,15 @@ def parse_hypothesis(data: bytes, where: str) -> Hypothesis | BookHypothesis:
         secondary=_secondary(raw, where),
         lookahead_seed=seed,
         lookahead_seed_reason=seed_reason,
+        confirmation=confirmation_of(raw, where),
     )
+
+
+def confirmation_of(raw: Mapping[str, Any], where: str) -> ConfirmationDecl | None:
+    """The parsed [confirmation] table of a schema-2 or schema-3 file, None when the file has none."""
+    if CONFIRMATION_TABLE_KEY not in raw:
+        return None
+    return parse_confirmation(raw[CONFIRMATION_TABLE_KEY], where)
 
 
 def load_hypothesis(path: Path) -> Hypothesis | BookHypothesis:

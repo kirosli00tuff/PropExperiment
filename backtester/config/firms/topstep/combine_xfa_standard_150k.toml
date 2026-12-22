@@ -1,0 +1,312 @@
+# config/firms/topstep/combine_xfa_standard_150k.toml: prop plan rules (numbers only, our own words).
+# Source: the firm's public help centre, read 2026-11-16.
+
+
+schema = "pfb-rules-1"
+firm = "topstep"
+plan = "combine_xfa_standard"
+size = "150k"
+label = "Topstep 150K Trading Combine, Standard pricing path, XFA Standard payout path"
+status = "sourced"
+version = { n = 1, rules_read = "2026-11-16", read_in = "removed in the public copy" }
+effective_from = { v = "2026-10-10", src = "S01", note = "earliest lookup that shows these rules; the later read shows the same values for this size" }
+
+[eval]
+start_balance_cents = { v = 15000000, src = "S02", kind = "inferred", note = "the page states a Combine starts at the full account size (its example is the 50K); 150K read as $150,000" }
+profit_target_cents = { v = 900000, src = "S03" }
+target_check = { v = "eod", src = "S04", kind = "inferred", note = "best day and profit lock at 3:10 PM CT; funnel tests the pass at the close" }
+drawdown_cents = { v = 450000, src = "S01" }
+drawdown_type = { v = "eod_trailing", src = "S05" }
+breach_check = { v = "intraday", src = "S05", note = "page: breach checked in real time on realized + unrealized P&L" }
+breach_at_equal = { v = true, src = "S05", kind = "conservative", note = "equity touching the MLL is a breach (the day step tests worst <= -D_open)" }
+drawdown_lock_rel_cents = { v = 0, src = "S06" }
+daily_loss_cents = { v = "none", src = "S07", alt = [300000], note = "DLL not chosen (the 50K file headline). The optional DLL is $3,000 soft (S08), chosen at checkout" }
+daily_loss_kind = { v = "none", src = "S07", alt = ["soft"], note = "soft if chosen (S09: not a rule violation)" }
+consistency_type = { v = "best_day_frac_of_profit", src = "S04", note = "exceeding raises the target to best day / 0.55: same as best <= 55% of profit" }
+consistency_bps = { v = 5500, src = "S10" }
+consistency_strict = { v = true, src = "S11", kind = "conservative", alt = [false], note = "CONFLICT on whether the boundary counts (S11), (S10); stricter (best < 55%) chosen" }
+min_trading_days = { v = 2, src = "S12" }
+min_winning_days = { v = 0, src = "S12", kind = "inferred", note = "no winning-day rule in the Combine" }
+winning_day_cents = { v = "none", src = "S12", kind = "inferred", note = "no winning-day rule in the Combine" }
+max_contracts_minis = { v = 15, src = "S13" }
+time_limit_calendar_days = { v = "none", src = "S14" }
+flat_by = { v = "15:10_ct", src = "S15", note = "informational; the run enforces its own flat time" }
+news_rule = { v = "tier1_no_open_5min", src = "S16", note = "refresh: no new opens on minis 5 min before to 5 min after Tier 1 releases; micros capped; not modelled by the engine" }
+
+[funded]
+start_balance_cents = { v = 0, src = "S17" }
+drawdown_cents = { v = 450000, src = "S18" }
+drawdown_type = { v = "eod_trailing", src = "S19" }
+breach_check = { v = "intraday", src = "S19", note = "checked in real time" }
+breach_at_equal = { v = true, src = "S19", kind = "conservative", note = "touching the MLL is a breach (as in the day step)" }
+drawdown_lock_rel_cents = { v = 0, src = "S20" }
+daily_loss_cents = { v = "none", src = "S07", alt = [300000], note = "DLL not chosen ($3,000 soft if chosen at Combine checkout, S08)" }
+daily_loss_kind = { v = "none", src = "S08", alt = ["soft"] }
+floor_after_first_payout_rel_cents = { v = 0, src = "S21" }
+scaling = { v = [[150000, 3], [200000, 4], [300000, 5], [450000, 10], ["none", 15]], src = "S22", note = "S22, transcribed from an image on the page: below $1,500: 3 minis; $1,500-$2,000: 4; $2,000-$3,000: 5; $3,000-$4,500: 10; above $4,500: 15" }
+scaling_boundary = { v = "lower", src = "S23", kind = "conservative", alt = ["upper"], note = "S23 UNSOURCED: the page does not say; the lower (stricter) tier at a boundary" }
+payout_count_limit = { v = "none", src = "S24", kind = "inferred", note = "S24 UNSOURCED: no cap found; call-up is discretionary (S25) and runs it as no trigger" }
+inactivity_days = { v = 30, src = "S26" }
+funded_reset_cents = { v = 82900, src = "S27", note = "Back2Funded: $829 to reactivate a breached 150K XFA, at most 2 per XFA, only before its first payout, within 30 calendar days of the closure, $50 off with a DLL (as in the 50K file). Not modelled: the run never buys it" }
+
+[payout]
+path = { v = "standard", src = "S28" }
+win_day_cents = { v = 15000, src = "S28" }
+win_day_strict = { v = false, src = "S28" }
+win_days_required = { v = 5, src = "S28" }
+traded_days_required = { v = 0, src = "S28", kind = "inferred", note = "no traded-day rule beyond the winning days" }
+net_positive_since_last = { v = true, src = "S29", note = "first payout exempt (needs balance > start)" }
+net_min_first_cents = { v = "none", src = "S29", kind = "inferred", note = "no window-net minimum beyond > 0" }
+net_min_later_cents = { v = "none", src = "S29", kind = "inferred", note = "no window-net minimum beyond > 0" }
+min_balance_rel_cents = { v = "none", src = "S30", kind = "inferred", note = "S30: a rules page names a minimum payout balance with no amount; the payout policy states only the $0.01 rule; no minimum is modelled" }
+buffer_rel_cents = { v = "none", src = "S31", kind = "inferred", note = "no buffer; the request is capped at 50% of the balance" }
+frac_of_profit_bps = { v = 5000, src = "S31", note = "50% of the XFA balance, which starts at $0 (= profit)" }
+min_request_cents = { v = 12500, src = "S32" }
+caps_cents = { v = [500000], src = "S33", alt = [[1000000]], note = "per request; $10,000 with a DLL chosen at Combine purchase (S34, not chosen)" }
+window_cap_bps = { v = "none", src = "S33" }
+window_cap_from_payout = { v = 1, src = "S33", note = "unused (no window cap)" }
+consistency_bps = { v = "none", src = "S28", kind = "inferred", note = "no consistency rule on the Standard path" }
+consistency_scope = { v = "window", src = "S28", kind = "inferred", note = "unused on this path" }
+consistency_strict = { v = false, src = "S35", note = "unused on this path" }
+request_weekday = { v = "none", src = "S28", kind = "inferred", note = "any day" }
+window_calendar_days = { v = "none", src = "S28", kind = "inferred", note = "no calendar-day payout window stated (the window is in trading days)" }
+dead_days_after_payout = { v = 0, src = "S36", kind = "inferred" }
+payout_day_counts = { v = false, src = "S36", note = "the day the request is processed (the next trading day after the eligible close) does not count toward the next window" }
+split_bps = { v = 9000, src = "S37" }
+split_first_full_cents = { v = "none", src = "S37", note = "the legacy 100%-of-first-$10,000 exception does not apply to new accounts (Payout Policy page, S37)" }
+
+[fees]
+billing = { v = "monthly", src = "S38" }
+eval_price_cents = { v = 19900, src = "S39", alt = [22900], note = "Standard path (the 50K file headline pricing path); No Activation Fee path $229" }
+billing_period_calendar_days = { v = 30, src = "S38" }
+reset_cents = { v = 19900, src = "S40" }
+rebill_adds_reset_credit = { v = true, src = "S41" }
+reset_pushes_rebill = { v = true, src = "S42" }
+activation_cents = { v = 14900, src = "S43", note = "Standard path, once per XFA earned" }
+funded_monthly_cents = { v = 0, src = "S44", note = "page: no monthly subscription fee after passing the Combine" }
+platform_monthly_cents = { v = 1450, src = "S45", alt = [2900], note = "TopstepX API for a bot, discounted price; list price $29 (S45)" }
+
+[sources.S01]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S02]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S03]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Consistency at Topstep"
+
+[sources.S04]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Consistency at Topstep"
+
+[sources.S05]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S06]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S07]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Daily Loss Limit"
+
+[sources.S08]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Daily Loss Limit"
+
+[sources.S09]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Daily Loss Limit"
+
+[sources.S10]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Consistency at Topstep"
+
+[sources.S11]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Trading Combine Parameters"
+
+[sources.S12]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Trading Combine Parameters"
+
+[sources.S13]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Trading Combine Parameters"
+
+[sources.S14]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: Trading Combine Subscriptions"
+
+[sources.S15]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep Terms of Use"
+
+[sources.S16]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Risk Adjustments"
+
+[sources.S17]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Express Funded Account Parameters"
+
+[sources.S18]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S19]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S20]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S21]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is the Maximum Loss Limit?"
+
+[sources.S22]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Scaling Plan image in Topstep help 8284223 (page 2026-07-16), transcribed from the image"
+
+[sources.S23]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "scaling_boundary (UNSOURCED): the Scaling Plan page does not say which tier applies at a boundary"
+
+[sources.S24]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "payout_count_limit (UNSOURCED): no payout-count cap found on any page read"
+
+[sources.S25]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: Live Funded Account Call Up and Call Down Process"
+
+[sources.S26]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Express Funded Account Parameters"
+
+[sources.S27]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Pricing and Payment Questions"
+
+[sources.S28]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S29]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S30]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S31]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S32]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S33]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S34]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S35]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Consistency at Topstep"
+
+[sources.S36]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S37]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Topstep Payout Policy"
+
+[sources.S38]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: Trading Combine Subscriptions"
+
+[sources.S39]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Pricing and Payment Questions"
+
+[sources.S40]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Pricing and Payment Questions"
+
+[sources.S41]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is a Reset?"
+
+[sources.S42]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: What is a Reset?"
+
+[sources.S43]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Pricing and Payment Questions"
+
+[sources.S44]
+record = "removed in the public copy"
+looked_up = "2026-11-16"
+title = "Topstep help: Express Funded Account Parameters"
+
+[sources.S45]
+record = "removed in the public copy"
+looked_up = "2026-10-10"
+title = "Topstep help: TopstepX API Access"

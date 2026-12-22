@@ -1,4 +1,4 @@
-"""The pfb MCP server in-process: ten thin tools over pfb.app, refusals as JSON.
+"""The pfb MCP server in-process: eleven thin tools over pfb.app, refusals as JSON.
 
 Every tool is checked against the pfb.app function of the same name: the same parameters and defaults, the
 arguments forwarded unchanged and the app's dict returned unchanged. Nothing here reads the real ledger
@@ -31,6 +31,7 @@ EXPECTED_TOOLS = (
     "get_run",
     "compare_runs",
     "trial_count",
+    "book_report",
 )
 
 # One call per tool: the MCP arguments and the call pfb.app must receive.
@@ -69,6 +70,7 @@ CALLS: dict[str, tuple[dict[str, Any], tuple[Any, ...], dict[str, Any]]] = {
             "baseline": True,
             "walk_forward": True,
             "neighbourhood": True,
+            "allow_code_change": False,
         },
     ),
     "run_prop_mc": (
@@ -103,6 +105,11 @@ CALLS: dict[str, tuple[dict[str, Any], tuple[Any, ...], dict[str, Any]]] = {
     "get_run": ({"run_id": "r1"}, ("r1",), {}),
     "compare_runs": ({"run_ids": ["r1", "r2"]}, (["r1", "r2"],), {}),
     "trial_count": ({}, (), {}),
+    "book_report": (
+        {"hypothesis_id": "B1", "prop_mc": 5, "prop_seed": 2},
+        ("B1",),
+        {"prop_mc": 5, "prop_seed": 2},
+    ),
 }
 
 
@@ -133,7 +140,7 @@ def recorder(
     return fake
 
 
-def test_server_lists_exactly_the_ten_app_tools() -> None:
+def test_server_lists_exactly_the_eleven_app_tools() -> None:
     # Act
     schemas = list_tool_schemas()
     # Assert

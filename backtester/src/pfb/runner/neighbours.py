@@ -112,6 +112,7 @@ def run_with_neighbours(
     first: date | None = None,
     last: date | None = None,
     suite: Any = None,
+    allow_code_change: bool = False,
 ) -> NeighbourhoodOutcome:
     """Plan the set, refuse it as a whole or run each neighbour then the centre; write neighbourhood.json."""
     if kind not in NEIGHBOUR_KINDS:
@@ -119,7 +120,7 @@ def run_with_neighbours(
     path = Path(strategy_path).resolve()
     args = run_args(
         root=root, first=first, last=last, fees=fees, cost_model=cost_model,
-        hypothesis_path=hypothesis_path, window=window, suite=suite,
+        hypothesis_path=hypothesis_path, window=window, suite=suite, allow_code_change=allow_code_change,
     )  # fmt: skip
     args["allow_neighbourhood"] = True
     centre = prepare(kind, path, args, params, seed, deps)

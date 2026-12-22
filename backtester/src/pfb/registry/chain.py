@@ -21,7 +21,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pfb.registry.errors import BadRequest, ChainBroken, GenesisExists, LedgerAnchorBroken, RegistryMissing
+from pfb.registry.errors import (
+    AppendFailed,
+    BadRequest,
+    ChainBroken,
+    GenesisExists,
+    LedgerAnchorBroken,
+    RegistryMissing,
+)
 
 ZERO_HASH = "0" * 64
 NEWLINE = b"\n"
@@ -119,11 +126,18 @@ def _read_fd(fd: int) -> bytes:
         chunks.append(chunk)
 
 
-def _write_all(fd: int, data: bytes) -> None:
-    view = memoryview(data)
-    while view:
-        written = os.write(fd, view)
-        view = view[written:]
+def _append_once(fd: int, line: bytes, size_before: int) -> None:
+    """The whole line in ONE write() call, so a SIGKILL lands before or after it, never between
+    two partial writes (a torn last line is ChainBroken for every later command). A short write or a failed
+    one is cut back to size_before; a short one is AppendFailed."""
+    try:
+        written = os.write(fd, line)
+    except OSError:
+        os.ftruncate(fd, size_before)
+        raise
+    if written != len(line):
+        os.ftruncate(fd, size_before)
+        raise AppendFailed(f"a ledger append wrote {written} of {len(line)} bytes; the file was cut back")
 
 
 def _open_locked(path: Path, *, create: bool) -> int:
@@ -166,7 +180,7 @@ def locked_append(
         built["prev_sha256"] = lines[-1].sha256 if lines else ZERO_HASH
         raw = canonical_bytes(built)
         validate(tuple(line.record for line in lines) + (json.loads(raw),))
-        _write_all(fd, raw + NEWLINE)
+        _append_once(fd, raw + NEWLINE, len(data))
         os.fsync(fd)
         return LedgerLine(index=len(lines), raw=raw, sha256=sha256_hex(raw), record=json.loads(raw))
     finally:

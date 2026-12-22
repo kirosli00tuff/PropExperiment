@@ -1,0 +1,58 @@
+# K03 k03_nq_noise
+# strategy_sha256 is the hash of the public strategy file. The registered original of that file differs from it in
+# comments only; its registered sha256 is 4ab869ae7c1a82dd1785987979fad997839d591cde51ba9374035f8749062a1c.
+# statement and event_stance are reworded here, and both seeds are replaced by 7, the suite's default.
+schema = "pfb.hypothesis/2"
+id = "k03_nq_noise"
+purpose = "research"
+statement = "k03_nq_noise: the noise-band rule of Zarattini, Aziz, Barbon 2024 on NQ: demand imbalance pushes the price out of the day's noise area. The band is the mean move from the open at the same clock over the 14 previous trade dates, anchored at the 08:30 CT open and the previous 15:00 CT close; marks every 30 minutes from 09:00 to 14:00 CT; one entry a date at the first mark outside the band; exit at a later mark back inside the band or at 14:58 CT; a volatility stop. One configuration, no grid, no tuning. The target edge is a desk figure; the rule was not expected to reach it, and no result of the discovery check is called an edge."
+strategy = "strategies/k03_nq_noise.py"
+strategy_sha256 = "35afdcaa09d5283a614879ef24080c0d3b8eae7a793cab5fa3809d427cb011c1"
+roots = ["NQ"]
+bar_minutes = 1
+session = "globex"
+budget = 1
+no_signal_reason = "the look-ahead check's synthetic window has about 21 trade dates and the stop needs 20 earlier ones, so at most one date can trade; other seeds saw a signal"
+
+[[window]]
+first = 2010-06-07
+last = 2024-02-29
+
+[grid]
+open_ct = [510]
+prev_close_ct = [900]
+first_mark_ct = [540]
+last_mark_ct = [840]
+mark_step = [30]
+force_exit_ct = [898]
+band_days = [14]
+stop_mult_x10 = [30]
+vol_days = [20]
+min_stop_ticks = [4]
+
+[cost]
+model = "book"
+fees = "topstep"
+event_costs = "off"
+event_stance = "the rule is tested without event-window costs, because the release calendar does not cover the whole window; costs are stressed at one and two extra ticks a side"
+
+[power]
+trades_per_year = 153.0
+trade_sd_cents = 88000
+trade_skew = 0.0
+trade_kurtosis = 6.0
+sd_source = "stated"
+target_edge_cents = 11290
+
+[suite]
+cost_stress_ticks = [1, 2]
+baseline_draws = 200
+baseline_seed = 7
+walk_forward_folds = 5
+neighbourhood = false
+sizing_plan = "topstep/combine_xfa_consistency_50k"
+
+[secondary]
+prop_plans = []
+prop_mc = 20000
+prop_seed = 7

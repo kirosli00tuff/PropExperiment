@@ -1,0 +1,55 @@
+# S1 s1_nq_noise_vwap
+# strategy_sha256 is the hash of the public strategy file. The registered original of that file differs from it in
+# comments only; its registered sha256 is e9d4b79cc44203e229bef223a01c583729daf122913f908ad76f917b0d73699d.
+# statement and event_stance are reworded here, and both seeds are replaced by 7, the suite's default.
+schema = "pfb.hypothesis/2"
+id = "s1_nq_noise_vwap"
+purpose = "research"
+statement = "s1_nq_noise_vwap: the noise band with a VWAP stop on NQ, the Curr.Band + VWAP, 100% variant of Zarattini, Aziz, Barbon 2024: 14 prior trade dates, anchors max/min of the 08:30 CT open and the 15:00 CT previous close, marks every 30 minutes from 09:00 to 14:30 CT, entry at a mark when the close is outside the band, exit at a mark only when the close is at or inside max(upper band, VWAP) for a long or min(lower band, VWAP) for a short (VWAP cumulative from the 08:30 CT bar, typical price, cash session), re-entry the same date only when the close is outside the band and beyond the VWAP on that side, a same-mark reversal as an exit flag on the mark bar and the opposite entry flag on the next bar, no fixed tick stop (stop_ticks 0), flat at the 15:00 CT bar open. One configuration, no grid, no tuning. Costs, cost stress, fees, window and roll are those of k03_nq_noise. No result of the discovery check is called an edge."
+strategy = "strategies/s1_nq_noise_vwap.py"
+strategy_sha256 = "99f9298b5933692d3fbc02020c1851ce21789e3c584f6e72b2805e6f090fc152"
+roots = ["NQ"]
+bar_minutes = 1
+session = "globex"
+budget = 1
+no_signal_reason = ""
+
+[[window]]
+first = 2010-06-07
+last = 2024-02-29
+
+[grid]
+open_ct = [510]
+prev_close_ct = [900]
+first_mark_ct = [540]
+last_mark_ct = [870]
+mark_step = [30]
+force_exit_ct = [900]
+band_days = [14]
+
+[cost]
+model = "book"
+fees = "topstep"
+event_costs = "off"
+event_stance = "the rule is tested without event-window costs, because the release calendar does not cover the whole window; costs are stressed at one and two extra ticks a side"
+
+[power]
+trades_per_year = 153.0
+trade_sd_cents = 88000
+trade_skew = 0.0
+trade_kurtosis = 6.0
+sd_source = "stated"
+target_edge_cents = 11290
+
+[suite]
+cost_stress_ticks = [1, 2]
+baseline_draws = 200
+baseline_seed = 7
+walk_forward_folds = 5
+neighbourhood = false
+sizing_plan = "topstep/combine_xfa_consistency_50k"
+
+[secondary]
+prop_plans = []
+prop_mc = 20000
+prop_seed = 7

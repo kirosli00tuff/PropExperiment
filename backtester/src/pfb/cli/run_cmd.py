@@ -11,9 +11,13 @@ A trial: `pfb run <strategy> --kind trial --hypothesis hypotheses/<id>.toml [--r
 name=value ...]`; fees, cost model, suite, neighbourhood, prop outputs and the look-ahead seed
 (lookahead_seed; a --seed that differs is refused) come from the hypothesis. A
 synthetic run chooses its suite parts (--no-stress, --no-baseline, --no-walk-forward), --neighbourhood and a
-prop plan (--firm, --plan as the plan file stem, --mc). `pfb check` prints the warnings of the look-ahead
-check, prefixed "step 1: "; `pfb check <file> --json` prints validate_strategy's object
+prop plan (--firm, --plan as the plan file stem, --mc). A trial whose hypothesis's earlier trials all ran
+other code (code_sha256) is refused before begin (CodeChanged) unless --allow-code-change is given.
+`pfb check` prints the warnings of the look-ahead check, prefixed "step 1: "; `pfb check
+<file> --json` prints validate_strategy's object
 (schema pfb.validation/1) as one line, a refusal the same refused envelope as `pfb run --json` (exit 2).
+A DAY_INPUTS strategy is checked on synthetic day inputs, then its table is verified: when the
+table is refused, the check's result is printed first (the object line under --json) and the refusal last.
 """
 
 from __future__ import annotations
@@ -75,6 +79,10 @@ MC_OPTION = typer.Option(0, "--mc", help="Prop Monte Carlo paths (with --firm an
 STRESS_OPTION = typer.Option(True, "--stress/--no-stress", help="Synthetic runs: cost stress (S1).")
 BASELINE_OPTION = typer.Option(True, "--baseline/--no-baseline", help="Synthetic runs: random baseline (S2).")
 WF_OPTION = typer.Option(True, "--walk-forward/--no-walk-forward", help="Synthetic runs: walk-forward (S4).")
+CODE_CHANGE_OPTION = typer.Option(
+    False, "--allow-code-change",
+    help="Trials: begin although every earlier trial of the hypothesis ran other code (CodeChanged).",
+)  # fmt: skip
 
 
 def parse_params(items: list[str] | None) -> dict[str, Any]:
@@ -142,6 +150,7 @@ def run_command(
     stress: bool = STRESS_OPTION,
     baseline: bool = BASELINE_OPTION,
     walk_forward: bool = WF_OPTION,
+    allow_code_change: bool = CODE_CHANGE_OPTION,
 ) -> None:
     """Run a strategy and log it in the registry; prints its result contract."""
     try:
@@ -153,7 +162,7 @@ def run_command(
             str(strategy.resolve()), kind=kind, hypothesis=None if hypothesis is None else str(hypothesis),
             check_id=check_id, root=root, window=window, params=params, seed=seed, fees=fees,
             cost_model=cost_model, firm=firm, plan=plan, mc=mc, stress=stress, baseline=baseline,
-            walk_forward=walk_forward, neighbourhood=neighbourhood,
+            walk_forward=walk_forward, neighbourhood=neighbourhood, allow_code_change=allow_code_change,
         )  # fmt: skip
     except service.Refused as exc:
         raise refused(exc, as_json) from exc
@@ -172,21 +181,32 @@ CHECK_JSON_OPTION = typer.Option(
 )
 
 
-@run_app.command("check")
-def check_command(strategy: Path, seed: int = SEED_OPTION, as_json: bool = CHECK_JSON_OPTION) -> None:
-    """Lint the strategy and run the truncation check on synthetic bars; logs nothing; prints its warnings
-    (with --json: the validation object, or the refused envelope and exit 2)."""
-    try:
-        out = service.validate_strategy(str(strategy.resolve()), seed=seed)
-    except service.Refused as exc:
-        raise refused(exc, as_json) from exc
-    except Exception as exc:
-        if not as_json:
-            raise
-        raise errored(exc) from exc
+def _print_check(out: dict[str, Any], strategy: Path, seed: int, as_json: bool) -> None:
     if as_json:
         typer.echo(json.dumps(out, sort_keys=True))
         return
     typer.echo(f"ok: {strategy.name} passes the lint and the truncation check at seed {seed}")
     for warning in out["warnings"]:
         typer.echo(f"warning: {warning}")
+    day = out.get("day_inputs")
+    if day is not None and day["verified"]:
+        typer.echo(f"day inputs: {day['table']} sha256 verified")
+
+
+@run_app.command("check")
+def check_command(strategy: Path, seed: int = SEED_OPTION, as_json: bool = CHECK_JSON_OPTION) -> None:
+    """Lint the strategy and run the truncation check on synthetic bars; logs nothing; prints its warnings
+    (with --json: the validation object, or the refused envelope and exit 2). A DAY_INPUTS strategy whose
+    table is then refused prints the look-ahead result first, then the refusal (exit 2)."""
+    try:
+        out = service.validate_strategy(str(strategy.resolve()), seed=seed)
+    except service.CheckRefused as exc:
+        _print_check(exc.validation, strategy, seed, as_json)
+        raise refused(exc, as_json) from exc
+    except service.Refused as exc:
+        raise refused(exc, as_json) from exc
+    except Exception as exc:
+        if not as_json:
+            raise
+        raise errored(exc) from exc
+    _print_check(out, strategy, seed, as_json)

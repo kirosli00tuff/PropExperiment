@@ -54,6 +54,7 @@ from pfb.prop.matrix import (
 from pfb.prop.mc import GENERATORS
 from pfb.prop.rules import SOFT_DLL_LIMIT, SOFT_DLL_MODES
 from pfb.prop.types import DayPaths
+from pfb.registry.confirmkeys import HYPOTHESIS_KINDS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 RUN_KINDS = ("engine_check", "synthetic", "trial")
@@ -120,7 +121,13 @@ def resolve_source(run_id: str, runs_dir: Path, ledger: Path, root: str | None) 
     kind = str(begin.get("kind"))
     if kind != prefix:
         raise PropRefused(f"ledger kind {kind!r} differs from the run id's kind {prefix!r}")
-    if result is not None and result.get("status") != "ok":
+    if result is None:  # the runner writes a folder only after the result record
+        raise PropRefused(
+            f"the ledger has no result record for {run_id!r} (an open or crashed run): its folder was not "
+            "written by the runner and is refused as an input",
+            error="RunNotFinished",
+        )
+    if result.get("status") != "ok":
         raise PropRefused(f"the run's result record has status {result.get('status')!r}, not ok")
     _require_folder_matches(run_dir, run_id, result)
     ledger_root = _trial_root(run_dir, begin) if kind == "trial" else _ledger_root(run_dir, ledger)
@@ -133,7 +140,7 @@ def resolve_source(run_id: str, runs_dir: Path, ledger: Path, root: str | None) 
     return SourceRun(run_id, run_dir, kind, str(resolved), declared)
 
 
-def _require_folder_matches(run_dir: Path, run_id: str, result: dict[str, Any] | None) -> None:
+def _require_folder_matches(run_dir: Path, run_id: str, result: dict[str, Any]) -> None:
     """A folder whose files do not hash to its result record's artifact_sha256 is
     refused (ArtifactMismatch); a record written before the key carries no hashes and is not checked."""
     from pfb.registry.artifacts import require_folder_matches
@@ -149,7 +156,7 @@ def _declared_secondary(ledger: Path, begin: dict[str, Any]) -> dict[str, Any]:
     """The [secondary] table of the trial's hypothesis record; refused when the ledger has none."""
     hyp_id = begin.get("hypothesis_id")
     for record in ledger_records(ledger, "hypothesis_id", str(hyp_id)):
-        if record.get("kind") == "hypothesis":
+        if record.get("kind") in HYPOTHESIS_KINDS:  # a confirm_read is a hypothesis record too
             return dict(record["secondary"])
     raise PropRefused(f"hypothesis {hyp_id!r} of the trial is not in the ledger", error="TrialNotDeclared")
 

@@ -25,6 +25,7 @@ from pfb.data.errors import PathsConfigError
 from pfb.data.paths import DEFAULT_PATHS_TOML, load_paths
 from pfb.metrics.stats import bracket
 from pfb.registry.api import LEDGER_REL, REPO_ROOT, RegistryConfig, read_state, status
+from pfb.registry.confirmkeys import HYPOTHESIS_KINDS  # kinds whose record is a hypothesis record
 
 ENV_REPO, ENV_LEDGER, ENV_RUNS, ENV_PE = "PFB_DASH_REPO", "PFB_DASH_LEDGER", "PFB_DASH_RUNS", "PFB_DASH_PE"
 TRADING_DAYS = 252
@@ -437,7 +438,7 @@ def _ledger_lines(
         if hit_run and record.get("run_id") == run_id:
             part = LEDGER_RESULT if record.get("kind") == LEDGER_RESULT else "begin"
             found.setdefault(part, (record, hashlib.sha256(raw).hexdigest()))
-        elif record.get("kind") == LEDGER_HYPOTHESIS and record.get("hypothesis_id") == hypothesis_id:
+        elif record.get("kind") in HYPOTHESIS_KINDS and record.get("hypothesis_id") == hypothesis_id:
             hypothesis = record
     return found, hypothesis
 

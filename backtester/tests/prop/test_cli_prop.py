@@ -214,7 +214,8 @@ def _trial_ledger(tmp: Path, plans: list[str], mc: int = 300, seed: int = 11) ->
     hyp = {"kind": "hypothesis", "hypothesis_id": "H9",
            "secondary": {"prop_plans": plans, "prop_mc": mc, "prop_seed": seed}}  # fmt: skip
     begin = {"kind": "trial", "run_id": TRIAL_ID, "hypothesis_id": "H9", "root": "NQ"}
-    ledger.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in (hyp, begin)))
+    result = {"kind": "result", "run_id": TRIAL_ID, "status": "ok"}  # a finished run
+    ledger.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in (hyp, begin, result)))
     return ledger
 
 

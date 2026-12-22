@@ -5,6 +5,7 @@
 Regexes are built from pieces so this file never matches itself.
 """
 
+import json
 import re
 import shutil
 import subprocess
@@ -12,17 +13,29 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
+from pfb.registry.api import KINDS
+from pfb.registry.confirmkeys import CONFIRM_KINDS
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MAX_FILE_BYTES = 2 * 1024 * 1024
 BINARY_SNIFF_BYTES = 8192
 MARKET_BLOCK_LINES = 20
 MARKET_MIN_DECIMALS = 4
+# the trial ledger's records (hypothesis, begin, result) carry a timestamp and many decimals each, so
+# 20 registrations in a row look like a block of bars. In that file only, a line that parses as a JSON object
+# with "prev_sha256" and a registry record kind is left out of the row-block streak; any other line
+# there still counts, and every other rule still scans every line.
+MARKET_BLOCK_EXEMPT = frozenset({"ledger/registry.jsonl"})
+LEDGER_RECORD_KINDS = frozenset(KINDS) | frozenset(CONFIRM_KINDS)
 MIN_SECRET_LITERAL = 16
 
 BANNED_SUFFIXES = frozenset(
     {".parquet", ".dbn", ".zst", ".npy", ".npz", ".feather", ".arrow", ".h5", ".hdf5", ".pkl", ".pickle"}
 )
 THIRD_PARTY_SUFFIXES = frozenset({".html", ".htm", ".mhtml", ".pdf"})
+# our own .html (design mockups on demo data, the app's page and its build) may be tracked here only
+OWN_HTML_SUFFIX = ".html"
+OWN_HTML_DIRS = ("docs/design/", "app/web/", "app/desktop/ui/")
 BANNED_ROOT_DIRS = ("data", "runs")
 COST_TABLE_NAME = "real" + "_book_costs" + ".json"  # a made-up name for a private table
 ENV_EXAMPLE_NAME = ".env" + ".example"
@@ -50,12 +63,16 @@ def _is_placeholder(literal: str) -> bool:
     return literal.startswith("<") or any(marker in lowered for marker in PLACEHOLDER_MARKERS)
 
 
+def _is_own_html(path: str) -> bool:
+    return PurePosixPath(path).suffix.lower() == OWN_HTML_SUFFIX and path.startswith(OWN_HTML_DIRS)
+
+
 def _name_violations(path: str) -> list[str]:
     pure = PurePosixPath(path)
     found: list[str] = []
     if pure.suffix.lower() in BANNED_SUFFIXES:
         found.append(f"{path}: banned data-file suffix {pure.suffix}")
-    if pure.suffix.lower() in THIRD_PARTY_SUFFIXES:
+    if pure.suffix.lower() in THIRD_PARTY_SUFFIXES and not _is_own_html(path):
         found.append(f"{path}: saved third-party page or paper ({pure.suffix})")
     if pure.parts and pure.parts[0] in BANNED_ROOT_DIRS and len(pure.parts) > 1:
         found.append(f"{path}: lives under {pure.parts[0]}/ at the repo root")
@@ -101,9 +118,20 @@ def _is_market_line(line: str) -> bool:
     return len(DECIMAL_RE.findall(rest)) >= MARKET_MIN_DECIMALS
 
 
+def _is_ledger_record(line: str) -> bool:
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(record, dict) and "prev_sha256" in record and record.get("kind") in LEDGER_RECORD_KINDS
+
+
 def _market_block_violations(path: str, text: str) -> list[str]:
+    exempt = path in MARKET_BLOCK_EXEMPT
     streak = 0
     for line in text.splitlines():
+        if exempt and _is_ledger_record(line):
+            continue  # a ledger record leaves the streak; it neither counts nor resets it
         streak = streak + 1 if _is_market_line(line) else 0
         if streak >= MARKET_BLOCK_LINES:
             return [f"{path}: block of row-level market data ({MARKET_BLOCK_LINES}+ timestamped rows)"]
@@ -121,8 +149,17 @@ def find_violations(path: str, text: str) -> list[str]:
     ]
 
 
+def _in_git_repository() -> bool:
+    """This folder lies in a git work tree (its own repository, or a folder of a larger one)."""
+    if shutil.which("git") is None:
+        return False
+    inside = subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=REPO_ROOT,
+                            capture_output=True, check=False, timeout=60)  # fmt: skip
+    return inside.returncode == 0
+
+
 def _tracked_files() -> list[str]:
-    if shutil.which("git") is None or not (REPO_ROOT / ".git").exists():
+    if not _in_git_repository():
         pytest.skip("git or the repository is unavailable")
     result = subprocess.run(
         ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=False, timeout=60
@@ -177,6 +214,39 @@ def test_content_rule_catches_offender(label: str, text: str) -> None:
     assert find_violations("src/pfb/example.py", text), label
 
 
+def _ledger_records(count: int, **override: object) -> str:
+    """count synthetic record lines that each look like a bar row (a timestamp and 4+ decimals)."""
+    base: dict[str, object] = {"kind": "result", "prev_sha256": "0" * 64, "ts": "2024-01-02T03:04:05Z"}
+    record = {**base, "a": 1.25, "b": 2.5, "c": 3.75, "d": 4.125, **override}
+    return "\n".join(json.dumps({k: v for k, v in record.items() if v is not None}) for _ in range(count))
+
+
+def test_ledger_skips_only_the_row_block_rule() -> None:
+    records = _ledger_records(MARKET_BLOCK_LINES)
+    assert not find_violations("ledger/registry.jsonl", records)
+    assert find_violations("ledger/other.jsonl", records)
+    assert find_violations("ledger/registry.jsonl", "mail me at someone" + "@" + "corp-mail." + "net")
+
+
+def test_ledger_path_still_catches_a_bar_block() -> None:
+    assert find_violations("ledger/registry.jsonl", _market_rows(MARKET_BLOCK_LINES))
+
+
+def test_ledger_records_do_not_hide_bars_around_them() -> None:
+    half = _market_rows(MARKET_BLOCK_LINES // 2)
+    text = "\n".join([half, _ledger_records(3), half])
+    assert find_violations("ledger/registry.jsonl", text)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [{"kind": "bars"}, {"prev_sha256": None}, {"kind": None}],
+    ids=["unknown-kind", "no-prev-sha256", "no-kind"],
+)
+def test_ledger_lines_that_are_not_records_still_count(override: dict[str, object]) -> None:
+    assert find_violations("ledger/registry.jsonl", _ledger_records(MARKET_BLOCK_LINES, **override))
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -197,6 +267,46 @@ def test_content_rule_catches_offender(label: str, text: str) -> None:
 )
 def test_name_rule_catches_offender(path: str) -> None:
     assert find_violations(path, "")
+
+
+@pytest.mark.parametrize(
+    "path", ["docs/design/g0/mockups/index.html", "app/web/index.html", "app/web/dist/index.html"]
+)
+def test_own_html_under_design_and_app_web_passes(path: str) -> None:
+    assert find_violations(path, "<!doctype html>\n") == []
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "docs/page.html",
+        "app/other/index.html",
+        "docs/design/x.htm",
+        "app/web/paper.pdf",
+        "x/docs/design/a.html",
+        "app/webx/index.html",
+        "docs/designs/a.html",
+    ],
+)
+def test_other_html_and_third_party_files_still_fail(path: str) -> None:
+    assert find_violations(path, "")
+
+
+def _git_ignored(rel: str) -> bool:
+    if not _in_git_repository():
+        pytest.skip("git or the repository is unavailable")
+    result = subprocess.run(["git", "check-ignore", "-q", "--no-index", rel], cwd=REPO_ROOT,
+                            capture_output=True, check=False, timeout=60)  # fmt: skip
+    if result.returncode not in (0, 1):
+        pytest.skip("git check-ignore failed")
+    return result.returncode == 0
+
+
+def test_app_web_dist_is_trackable_and_node_modules_stay_ignored() -> None:
+    assert not _git_ignored("app/web/dist/index.html")
+    assert not _git_ignored("app/web/dist/assets/index-abc123.js")
+    assert _git_ignored("app/web/node_modules/react/index.js")
+    assert _git_ignored("dist/pfb-0.1.tar.gz")  # other dist/ folders stay ignored
 
 
 def test_rule_e_names_the_cost_table_file() -> None:

@@ -168,5 +168,108 @@ class LookaheadSeedUnexplained(HypothesisInvalid):
 
 
 class ArtifactMismatch(RegistryError):
-    """A run folder's file is missing or does not hash to its result record's artifact_sha256: the folder is
+    """A run folder's file is missing or does not hash to its result record's artifact_sha256 : the folder is
     refused as an input."""
+
+
+class CodeChanged(RegistryError):
+    """The hypothesis has earlier trial begins and none at the current code_sha256, so this
+    trial's configurations would count again; refused before begin unless overridden explicitly
+    (allow_code_change)."""
+
+
+class AppendFailed(RegistryError):
+    """The one write() of a ledger line wrote less than the line (a full disk); the file was cut
+    back to its size before the append and nothing was recorded."""
+
+
+# confirmation reads (docs/TRIALS.md section 9). The class name is the code.
+class ConfirmationInvalid(HypothesisInvalid):
+    """A [confirmation] table, or a confirm_read record, breaks a shape or registration rule."""
+
+
+class WindowNotDesignated(RegistryError):
+    """W is not inside the designated never-read window (or starts before its first trade date) for a root."""
+
+
+class WindowStarted(RegistryError):
+    """R6(e): the read is registered on or after W's first date (a read registers before W starts)."""
+
+
+class WindowAlreadyRead(RegistryError):
+    """R6(d) strict form: W shares a day with the window of an earlier read, whatever its roots."""
+
+
+class LineageTooClose(RegistryError):
+    """R6(c): fewer than 5 trade dates (8 weekdays where no calendar covers) lie strictly between the last
+    date the lineage read and W's first date, or the declared lineage date is earlier than the ledger's."""
+
+
+class ReadNotRegistered(RegistryError):
+    """A begin or verdict names a read index j that no confirm_read record holds."""
+
+
+class AlreadyBegun(RegistryError):
+    """Read j already has its confirm_begin record (it is written once)."""
+
+
+class ConfirmationClosed(RegistryError):
+    """Read j already has its verdict: no begin, member trial or second verdict follows."""
+
+
+class BeginTooEarly(RegistryError):
+    """A read begins only after W's last trade date (America/Chicago date of the begin record)."""
+
+
+class ConfirmationNotBegun(RegistryError):
+    """A member trial under a confirm_read whose read has no confirm_begin record."""
+
+
+class ConfirmationRerun(UndeclaredConfiguration):
+    """R9: a member of a read already has a trial begin (under any config_id): no re-run."""
+
+
+class VerdictExists(RegistryError):
+    """Read j already has its confirm_verdict record."""
+
+
+class VerdictInvalid(RegistryError):
+    """A confirm_verdict record does not match its read, begin, member runs or result lines."""
+
+
+class ConfirmationFormRefused(ConfirmationInvalid):
+    """Form t outside its region, or its expected trades in W below the floor."""
+
+
+class LossBoundInvalid(ConfirmationInvalid):
+    """Form e: L below 6 s or below its declared components, or the components declared partly."""
+
+
+class FactorUnavailable(ConfirmationInvalid):
+    """Form e: the f table has no conservative cell for (member level, n_W, L / s), or the cell is "> 2"."""
+
+
+class ConfirmationUnderpowered(PowerInsufficient):
+    """R5: the target edge is under the read's minimum edge."""
+
+
+class CorrelationSourceInvalid(BookInvalid):
+    """A book's [book.correlation] runs or measured value break the schema-3 rule."""
+
+
+class R5ReplayMismatch(ChainBroken):
+    """A confirm_read's R5 block does not replay: an integer or exact field differs, a float moved
+    by more than a relative 1e-9, the recorded min_edge_cents or passed does not follow from the recorded
+    floats, or a recomputed min_edge_cents differs and the recorded target fails under one of the two."""
+
+
+class MemberHoldsOvernight(BookInvalid):
+    """A book member of a confirmation read can hold a position over a trade-date boundary: its
+    SPEC session, the engine in force or W's calendar does not make it flat at every trade date's end, or
+    its hash-checked discovery run in [book.correlation] has a trade entering and exiting on different
+    trade dates (or no such run exists)."""
+
+
+class CalendarUnusable(ConfirmationInvalid):
+    """The calendars in force cannot give W's calendar digest for a member root (no calendar lists
+    the root, W lies outside the coverage, or the calendar pin does not hold)."""

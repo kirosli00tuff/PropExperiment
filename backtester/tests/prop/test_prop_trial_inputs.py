@@ -40,7 +40,8 @@ def _trial_ledger(tmp: Path) -> Path:
     hyp = {"kind": "hypothesis", "hypothesis_id": "HQ",
            "secondary": {"prop_plans": DECLARED, "prop_mc": MC, "prop_seed": SEED}}  # fmt: skip
     begin = {"kind": "trial", "run_id": TRIAL_ID, "hypothesis_id": "HQ", "root": "NQ"}
-    return _ledger(tmp, [hyp, begin])
+    result = {"kind": "result", "run_id": TRIAL_ID, "status": "ok"}  # a finished run
+    return _ledger(tmp, [hyp, begin, result])
 
 
 def _request(tmp: Path, *, ledger: Path, firms_dir: Path, registry_ledger: Path) -> Request:
@@ -90,7 +91,8 @@ def test_pfb_prop_on_a_trial_with_a_hidden_ledger_is_refused(tmp_path: Path) -> 
 def test_a_synthetic_run_keeps_its_hidden_ledger(tmp_path: Path) -> None:
     run_dir = tmp_path / "runs" / SYNTH_ID
     run_dir.mkdir(parents=True)
-    ledger = _ledger(tmp_path, [{"kind": "synthetic", "run_id": SYNTH_ID, "root": "MNQ"}])
+    result = {"kind": "result", "run_id": SYNTH_ID, "status": "ok"}
+    ledger = _ledger(tmp_path, [{"kind": "synthetic", "run_id": SYNTH_ID, "root": "MNQ"}, result])
     source = resolve_source(SYNTH_ID, tmp_path / "runs", ledger, "MNQ")
     request = _request(tmp_path, ledger=ledger, firms_dir=tmp_path / "f", registry_ledger=tmp_path / "x")
     require_repository_inputs(source, request)  # not a trial: no refusal

@@ -10,6 +10,13 @@ differ, this file holds. The ledger schema string stays "pfb.registry/1". Money 
   code sha256 and, new here, calendars sha256.
 - C2 One trial begin record names exactly one configuration. N rises at begin, by 1 when the config_id is new to
   its hypothesis and by 0 on an exact replay. A crash after begin still counts and leaves the run open.
+  Since code sha256 is in the tuple, any edit of a *.py under src/pfb makes every rerun a new
+  configuration. So a trial of a hypothesis whose earlier trials all began at another code sha256 is refused
+  before begin (CodeChanged, nothing appended), unless the override is given explicitly: `pfb run
+  --allow-code-change`, app and MCP `allow_code_change=True`, or the dashboard's second confirm box. The
+  override begins it as the N rules say (a new configuration, N + 1, inside the budget) and its begin
+  record's warnings carry "code_changed: begun with allow_code_change; earlier code <sha12>...". The N
+  rules are unchanged. A planned neighbourhood set is refused as a whole the same way, before the budget.
 - C3 Neighbourhood runs (S5) are trials: each neighbour is its own begin record, inside the declared grid and
   the budget. Before anything is begun the runner plans the whole set; if the budget cannot cover the
   configurations not yet counted, or any planned configuration would be refused for a look-ahead check that saw
@@ -128,6 +135,8 @@ inside their full-size sibling's), so a "+events" config sha256 covers those lis
   artifacts before the result record and writes exactly those bytes. `pfb registry verify` hashes every
   run folder present against it (exit 2 on a mismatch); `pfb prop` refuses a source folder that does not
   match (ArtifactMismatch). Older records carry no hashes: their folders are unchecked, never matching.
+  A run with a begin record and no result record (open, crashed or killed) has no folder
+  from the runner, so `pfb prop` refuses any folder under its id (RunNotFinished).
 
 ## 4. Refusals at a trial's begin (each also a replay check where the ledger alone can decide it)
 
@@ -138,7 +147,8 @@ the hypothesis's cost.event_costs, or a cost_model_id that ends in "+events" und
 window the pinned release calendar does not cover (refused by the runner before begin, and by the engine
 before any bar is read); params outside the grid; budget exceeded; a dirty tree (nothing may differ from HEAD, the ledger included); a ledger not tracked
 at HEAD; a configured upstream ledger out of sync; lookahead_signal "none" with an empty no_signal_reason; a failed power check
-recomputed at n_used = n_before + budget - configurations already counted; no data file.
+recomputed at n_used = n_before + budget - configurations already counted; no data file; every earlier
+trial of the hypothesis begun at another code sha256 without the explicit override (CodeChanged, C2).
 finish takes the begin Receipt and is refused unless its record_sha256 is the begin line's (FinishNotPermitted);
 finish no longer needs upstream in sync, begin and registration still do.
 The engine's RunPermit names event_costs (default "off"); run_strategy refuses a permit whose event_costs
@@ -173,7 +183,8 @@ skew can put the bar slightly under the normal case (2591 against 2601 cents in 
 realized power was 0.88. The power test is one-sided: realized power must not fall under 0.80 - 3 SE. A
 trial is refused when target_edge_cents < min_edge_cents or the edge is undetectable. Every result also
 reports the realized figure (the run's own trade count, sd and days) and warns when the realized minimum
-exceeds the stated one.
+exceeds the stated one. A hypothesis that declares a confirmation read is power-checked
+by section 9 R5 instead of the global-N check, for its confirmation trial only.
 Alpha rule 2 (2026-11-17). Until this date t_alpha was z k with the gate's k,
 taken at the deflated Sharpe s0 (alpha rule 1), so min_edge_cents_alpha rose with N_used and overstated the alpha-only
 minimum by 2% to 7% in the go/no-go cases. From this date the alpha figure takes its factor at the alpha
@@ -241,7 +252,7 @@ mismatch is refused (GridFileMismatch): by the sha256 in the record's artifact_s
 one, else, for an older record, by the sum of net cents and the number of days; the runs checked
 the older way are listed in the output as sum_checked_run_ids.
 
-## 7a. Engine version in force: pfb-engine/0.3.1
+## 7a. Engine rules since pfb-engine/0.3.0 and 0.3.1
 
 Since 0.3.0 the engine applies the price-limit and locked-market rules ported from upstream's
 price-limit rules (the sourced limit table, the settlement proxy over the run's own bars of the previous
@@ -263,6 +274,24 @@ position open carries "price-limit rule: entries refused on Q of N trade date(s)
 reference in the run's bars". A root with dynamic circuit breakers only has no lock limit and carries its own
 narrower warning. Prop outputs built from day paths keep the standing warning (a day path has no provenance).
 
+## 7b. Engine version in force: pfb-engine/0.4.0 (day inputs)
+
+Since 0.4.0 a strategy may declare the module constant DAY_INPUTS (table under the ext-store root, its pinned
+sha256, groups of value columns each with one availability column and an inclusive synthetic range per
+column); the strategy sha256, and through it every config_id, binds the table. The engine, never the strategy,
+reads the table (pfb.engine.dayinputs): after the sha256 check it keeps only the rows of the run's own window,
+drops every row a closed window of the run's root closes (by trade_date label or by an availability instant in
+the window's UTC range), and gives bar i the array bars["in_<column>"] = the value of its trade date's row only
+where the row exists, the value is not null and the group's availability is not null and at or before the
+bar's close; else 0, never another day's value. The look-ahead check (step 1 and in-run) and runs of kind
+synthetic join seeded synthetic rows instead and never read a table. Before any begin (trial, engine_check)
+and at registration (with and without --dry-run) the table is checked; each failure is a refusal by name,
+nothing appended, N unchanged: DayInputsInvalid (the constant's shape, at load), DayInputsShaNotPinned (a pin
+that is not 64 lower-case hex, e.g. PENDING), DayInputsTableMissing, DayInputsShaMismatch,
+DayInputsSchemaInvalid. `pfb check` prints the look-ahead result first, then the table refusal (exit 2). A
+strategy without DAY_INPUTS gets exactly the bars it got at 0.3.1. No registry schema or config_id composition
+changed; every config id changed with the version.
+
 ## 8. Book hypotheses, schema "pfb.hypothesis/3"
 
 The test statistic is the daily net of a POOLED book of K member configurations, pooled into one account.
@@ -274,7 +303,7 @@ Counting rule: (1) K >= 2, budget = K, purpose research, no two members share (s
 params, window), contracts equal the SPEC's; (2) each member is its own trial, N + 1 when its config_id is
 new; a begin that is not exactly one member is refused (NotABookMember), and a member already counted under
 another config_id is refused (MemberAlreadyCounted); (3) the pooled statistic adds no record and nothing to
-N and is refused (BookIncomplete) until every member has an ok result; it is read at the live N; (4) the
+N and is refused (BookIncomplete) until every member has an ok result; it is read at the live N. A book may be the one member of a confirmation read; (4) the
 file sha256 is pinned: a changed file is a new hypothesis in which every member counts again; (5) the power
 check is the book's: Y = days in at least one member window / 365.25; derived m = sum(m_i Y_i) / Y;
 [power] may state a lower trades_per_year or a higher trade_sd_cents than the derived ones, never the
@@ -295,14 +324,192 @@ rule C5; every member strategy is pinned against engine_check). The hypothesis r
 bar_minutes and root_family), member_correlation, member_correlation_reason, derived {union_days,
 trades_per_year, trade_sd_cents, groups}; strategy_path, strategy_sha256,
 bar_minutes, session and grid are null, roots and windows the members' own in member order.
+An optional [book.correlation] table names the discovery runs the member correlation was measured on (runs, ok
+trial or engine_check run ids with artifact hashes, no window sharing a day with a member window) and the figure
+measured there (measured, at most member_correlation); it is required with [confirmation], and the record's book
+object carries it as "correlation" only when the file declares it.
 `pfb hypothesis register <file> --dry-run` makes every check, appends nothing and prints the refusals.
 Limit of the derived figures: the derived m and s come from each member's STATED
-trades_per_year and trade_sd_cents, and no code yet compares them with what the K runs realize. A member
+trades_per_year and trade_sd_cents; registration does not compare them with what the K runs realize (clause 8
+below does, afterwards, in `pfb book` and in a confirmation verdict). A member
 stating many trades at a small SD therefore lowers the book's registered minimum edge as far as its author
 likes (the pooled edge is diluted by the same factor, so the bar for the real members does not move, but the
 registered figure reads easier than it is). The derived figures are only as good as the members' stated ones.
-Clause 8, binding on whatever code first computes the pooled statistic (none exists:
-`pfb.registry.bookreg.book_runs` has no caller): it recomputes the book's minimum edge from each member's
+Clause 8, binding on the code that computes the pooled statistic (`pfb book`, src/pfb/book/, and
+for a book in a confirmation read the verdict script, section 9): it recomputes the book's minimum edge from each member's
 REALIZED trades and per-trade SD (the K results' suite power inputs) with the formula of clauses 5 and 7; where
 the realized minimum edge is above the registered one, the pooled result is marked underpowered and cannot
 carry a positive verdict. It reads the K runs' daily files only after checking each against its result record.
+
+## 9. Confirmation reads
+
+The design, its simulations and the alternatives not chosen are in docs/design/GATE_V2.md; this section is the rule in
+force. A confirmation read is a one-time test on data that nothing in the program has read before. The ledger shipped
+in this repository holds none. Notation: Phi = normal CDF, q(p) = Phi^-1(p), b(N) = pfb.metrics.stats.bracket(N),
+alpha = 0.05 one-sided, power 0.80, z_b = q(0.80) = 0.842, d = net edge per trade in units of the per-trade sd (sigma).
+
+R1 Budget. One confirmation ledger for the whole program, never reset. Promise: the probability that at least one
+   confirmation read of a member without an edge ends in PASS is at most 0.05 over the program's whole life, whatever
+   discovery did before, under the conditions R4 states for each form and under R6(a). "Without an edge": on every
+   trade date of W the member's expected net, given everything before that date, is at most 0. A reset or a second
+   ledger (per product, per year) adds another 0.05 and is recorded as such.
+R2 Read. A confirmation read is one ledger record with an index j = 1, 2, ... assigned at registration, in
+   registration order, and spent there: an abandoned, crashed, cancelled or failed read keeps its index. It names
+   k >= 1 members (each one strategy sha, one parameter point, one root, one cost model, the SPEC contracts), ONE
+   window W (first and last trade date), the form of R4 with its constants, the level, the pass rule, and the list of
+   published or third-party studies consulted when the set was chosen (R6(b) is only as good as that list).
+R3 Level. alpha_j = 0.05 / (j (j + 1)): 0.025, 0.00833, 0.00417, 0.0025, 0.00167, ... (the sum over all j is 0.05).
+   Each member is tested at alpha_j / k (Bonferroni inside the read: it holds under any dependence, a rule and its
+   mirror included; no discount for similar members). There is no cap on the number of reads and no recycling of a
+   passed read's level. Not allowed: levels taken from the live count (0.05 / j, or b(j) + 1.645); their sum over
+   reads exceeds 0.05.
+R4 Statistic. The member's daily net x_1..x_T over EVERY trade date of W (a date without a trade is 0), at the
+   registered cost model and the SPEC contracts. Exactly one form is named at registration; R4-e is the default.
+   R4-e, the betting form. One registered constant lam > 0 (per cent of net): lam = min(mu / s^2, 0.5 / L), mu the
+   registered target net edge per trade, s the per-trade sd, L the registered bound on one trade date's loss: at
+   least 6 times the per-trade sd measured on discovery data and at least the largest loss the stops, the maximum
+   trades a day and a registered gap allowance permit, at the stressed cost; the record states how L was derived.
+   K_0 = 1, K_t = K_(t-1) max(0, 1 + lam x_t). PASS iff K_t >= k / alpha_j on some date of W. A date with
+   1 + lam x_t <= 0 is ruin: K stays 0 and the read is a FAIL. Condition: no trade date can lose more than 1 / lam
+   (twice L or more). Under it PASS has probability at most alpha_j / k for a member without an edge, at every T, for
+   any distribution of the net above -1 / lam and any dependence between dates (Ville's inequality; no simulation is
+   needed for the size). Where a larger loss is possible the probability is at most (alpha_j / k) times the product
+   over the dates of W of (1 + c_t), c_t the largest value, over pasts, of E[(lam loss_t - 1)^+ | past]. L is the
+   registrant's statement about the rule and its fills: the data can break it and can never confirm it.
+   R4-t, the studentized form. p = the larger of 1 - PSR(0) (pfb.metrics.stats.probabilistic_sharpe_ratio with
+   the series' own skewness and kurtosis) and unit_stats(x, lags=5)["p"] (itself the larger of Student t and
+   Newey-West). PASS iff p <= alpha_j / (1.5 k): the guard factor g = 1.5 is part of the rule. Allowed only inside the
+   region the simulation supports: member level alpha_j / k at least 0.00833 (reads 1 and 2 when k = 1); expected
+   trades in W at least 136 at level 0.025 or more and at least 250 below it; and a PASS also needs the realized trade
+   count in W to be at least that floor. Even there it is a statement about trade laws with skewness no lower than -2
+   and raw kurtosis up to 20 on independent dates, which a registration cannot check. Outside the region the read is
+   refused or uses R4-e.
+R5 Power gate of a read. Refused at registration unless the registered target edge is at least the minimum edge of the
+   read: R4-t: at t_conf = (q(1 - alpha_j / (k g)) + z_b) k_a, computed as min_edge computes t_alpha (same K factor,
+   same c -> edge step, Y = W's length); R4-e: at t = f t_e(alpha_j / k), where t_e solves
+   Phi((t^2/2 - A) / t) + exp(A) Phi(-(t^2/2 + A) / t) = 0.80 with A = ln(k / alpha_j), and f is the simulated factor
+   for the read's expected trades and loss bound (the table below). This replaces the global-N power check for the
+   confirmation trial only. A never-read window is not spent on a test that cannot pass.
+R6 Never-read window. W qualifies for a set only if all of:
+   (a) no bar dated inside W of any root has been returned by the DataGateway to any run, check or script, and nothing
+       derived from such bars exists. A cost-calibration read of book snapshots dated inside W disqualifies W too;
+   (b) W lies outside the sample of every published or third-party study consulted when the set was chosen (follow-ups
+       included). A window inside such a sample is an in-sample replication: it can kill, it cannot pass;
+   (c) W is named whole at registration, at least 5 trade dates away from any date the set's lineage read; no
+       sub-window and no second window;
+   (d) the begin of the read opens W for good: it can never be a confirmation window again;
+   (e) W begins after the member's sha and parameter point were fixed in a dated ledger record.
+R7 Discovery. Unchanged: every configuration run on real data counts in N, the DSR at the global N is reported, and no
+   positive verdict comes from discovery data unless it clears the present bar. A hypothesis may declare a confirmation
+   read; its registration power check is then R5's, not the global-N one. The confirmation trials count in N like any
+   trial.
+R8 Replication track. A rule taken from a published effect and fully specified before the program reads any data of its
+   root class for it goes straight to a confirmation read, with no discovery trial, under R1 to R6; R6(b) binds: W
+   starts after the last date of the source's sample.
+R9 Closed doors. No re-run of a read; no two reads on one window; no index reset; no member dropped or added after
+   registration; one form of R4; the verdict is computed by a pinned script from the registered record. Splitting a set
+   into several reads is allowed and gains nothing: each read spends an index and its own never-read window.
+
+### Commands
+
+    pfb hypothesis register hypotheses/<id>.toml --dry-run   # every check, the [confirmation] ones included; appends nothing
+    pfb hypothesis register hypotheses/<id>.toml             # registers the read and spends its index
+    pfb run <strategy> --kind trial --hypothesis hypotheses/<id>.toml   # each member, after W's last trade date
+    uv run --no-sync python scripts/confirm_verdict.py --read <j> --dry-run   # compute and print; writes nothing
+    uv run --no-sync python scripts/confirm_verdict.py --read <j>             # the verdict of record
+
+### Constants and code in force
+
+The constants come from simulations on synthetic trades (docs/design/GATE_V2.md). The verdict code was re-checked the
+same way: none of 40 combinations of cell and trade law passed more often than the member level + 2 SE. The statistical
+constants live in src/pfb/confirm/constants.py; the R6(c) gap and the guard's text are in
+src/pfb/registry/confirmkeys.py, the rho level 0.90 in src/pfb/book/power.py and its 1e-6 tolerance in
+src/pfb/book/rho.py.
+
+- Levels (R3): alpha_j = 1 / (20 j (j + 1)); member level 1 / (20 j (j + 1) k); exact fractions. k = roots x grid
+  points; a book is one member (k = 1) tested on its capped pooled daily net.
+- R4-e: daily net in integer cents over every trade date of W (a no-trade date is 0). The record registers the
+  integers mu_cents, s_cents and l_cents with l_cents >= 6 s_cents, and, when the four loss components are
+  declared (all four or none), l_cents >= max_trades_per_day x (stop_loss_cents + stressed_cost_cents) +
+  gap_allowance_cents. lam = min(mu / s^2, 1 / (2 L)) as an exact fraction in lowest terms; PASS iff K_t >=
+  20 j (j + 1) k on some date; a date with 1 + lam x_t <= 0 is ruin (FAIL).
+- R4-t: allowed only where j (j + 1) k <= 6, i.e. (j, k) in (1, 1), (1, 2), (1, 3), (2, 1). p = max(1 - PSR(0),
+  the unit statistic's p at 5 lags); PASS iff p <= alpha_j / (1.5 k) and the realized trades in W reach the floor.
+  Floor on expected and on realized trades: 136 when j (j + 1) k = 2, otherwise 250. With expected trades exactly
+  at the floor about half of all reads FAIL on the realized-trade floor alone, and R5 does not model that loss
+  of power: plan expected trades well above the floor (about floor + 2 sqrt(floor)).
+- R5 for R4-t: t_conf = (q(1 - alpha_j / (1.5 k)) + z_b) k_a at power 0.80, computed with the steps of min_edge
+  (section 5), Y = W's length.
+- R5 for R4-e: mu / s >= f x t_e(alpha_j / k) / sqrt(n_W), n_W the expected trades in W. The f table has 484
+  cells: 11 levels (1/40 to 1/2200) x 11 trade counts (100 to 4950) x L / s in 6, 8, 10, 12; 50,000 simulated reads a
+  cell, the worst of 4 return shapes, rounded up to 0.01. It is generated, never typed
+  (src/pfb/confirm/ftable_data.py). f is not monotone in trades or in L / s, so the lookup takes the grid level at
+  or below the member level, the two grid trade counts that bracket n_W and the two grid L / s values that
+  bracket the registered ratio, and uses the LARGEST f of those cells. Refused at registration as
+  FactorUnavailable, the reason naming the cause: a level under 1/2200, n_W under 100 or over 4950, L / s over
+  12 (FOutsideGrid); any cell of the bracket marked "> 2" (FAboveTwo; 161 of the 484 cells). f was simulated
+  at up to 1000 trades over 252 dates, so a read whose n_W per trade date of W exceeds 1000 / 252 (about 3.97)
+  is refused too (FOutsideGrid; the trade dates of W are counted from the calendars, as weekdays where none
+  covers W, the fewest over the member roots, and stored as r5.trade_dates): above that density the table's f
+  gives less than 0.80 power.
+- Restrictions beyond the letter of R1 to R9: a read of either form begins only after W's last trade date
+  (BeginTooEarly); the R4-e series is still processed date by date and the PASS or ruin date is recorded. W
+  starts at or after the designated start (no past window), and registration is refused (WindowStarted) unless
+  the record's CT date + 1 day is before W's first trade date, because a trade date opens at 17:00 CT the
+  evening before. The R6(c) gap is 5 trade dates, or 8 weekdays where no calendar covers the dates. A
+  confirmation read registers conditions = [] only. Once the first member trial of a read has begun, every
+  later member trial must carry the same code_sha256 and instruments_sha256 (CodeChanged; allow_code_change
+  does not lift it; before the first member begin the flag works as for any hypothesis). The verdict script's
+  --close-open closes a member whose run stayed open (run_open) or never began (never_begun) as FAIL, so a
+  stuck read can reach its verdict and its grant ends.
+- A book in a confirmation read (one member, k = 1). Refused at registration, with nothing appended
+  (CorrelationSourceInvalid), unless the declared measured rho equals the value recomputed from the hash-checked
+  runs named in [book.correlation] to 1e-6 and the stated rho is at or above its one-sided 90 % upper bound
+  (Fisher z, rounded up to 1e-6); one tie group needs no bound; with more, every tie group needs a correlation
+  run and no member may have two. The cap is registered: the read's record stores cap_units (integer micro
+  units, 10 x the account's evaluation cap in minis on the registration date) and each member's units per
+  contract (units: 10 for a mini, 1 for a micro), and the verdict uses those numbers only, never the plan file
+  or config/instruments.toml. Clause 8 binds in the verdict: a book whose statistic says
+  PASS but which is underpowered at the realized inputs (accepted trades at the registered cap, the stated rho)
+  is a FAIL with reason book_underpowered.
+- Window guard: config/confirmation_windows.toml names the designated never-read window, its sha256 pinned in
+  src/pfb/data/confirmwindows.py (fail closed). The file in this repository holds a made-up demo window; with your own
+  data, set your own window and update the pin in the same change. The DataGateway checks config/closed_windows.toml
+  first, then refuses a designated-window row unless the call carries a grant it verifies against the ledger
+  (src/pfb/data/grant.py). A verified grant also lifts the closed windows named in LIFTABLE_CLOSED_WINDOWS
+  (src/pfb/data/lift.py), only for a request inside the read's W with W inside a designated window, and only for rows
+  labelled in W and stamped inside the designated window; registration lifts them only when W lies inside a designated
+  window. Every other closed window stays binding. Day-input rows follow the same rule and grant.
+- Pinned code: the read's record stores verdict_script_sha256 (scripts/confirm_verdict.py) and
+  confirm_code_sha256 over src/pfb/confirm/, src/pfb/book/, src/pfb/metrics/stats.py,
+  src/pfb/analysis/power.py, src/pfb/analysis/book_gate.py and src/pfb/registry/bookfile.py
+  (CONFIRM_CODE_PATHS in src/pfb/registry/confirmreg.py). A mismatch at verdict time is a named refusal and no
+  verdict is written.
+- Calendars are pinned (src/pfb/instruments/calendar_pin.py, pinned_calendars_sha256(), CalendarPinMismatch; the pin is
+  the calendars hash of config_id). Later rows come from the stated holiday rule of
+  src/pfb/instruments/holiday_rule.py, not from the exchange's published schedule: check them against that schedule
+  before relying on one. sessions.rule_derived_dates(root, first, last) lists them.
+- R5 replay: every integer and exact-fraction field of r5 is compared exactly. Each float
+  (t_conf, z_conf, k_a; t_e, required_ratio) must lie within a relative 1e-9 of the recorded value. min_edge_cents
+  is re-derived from the recorded floats in exact arithmetic and must equal the record, and passed must be target
+  >= it. A recomputed min edge that differs is accepted only if the target reaches both (else R5ReplayMismatch).
+  r5.f_table_sha256 names the f table; under another table, replay uses the recorded f.
+- Overnight: a book with [confirmation] registers (and dry-runs) only if every member is flat
+  at each trade date's end: SPEC session rth or globex, engine pfb-engine/0.4.0 (it closes any position at the
+  last bar of a trade date), every W date boundary inside one must-be-flat interval, and its hash-checked
+  [book.correlation] discovery run has every trade on one trade date (a member without one is refused).
+  Otherwise MemberHoldsOvernight, nothing appended. Not ruled out: a closure the calendar does not hold (the
+  position is then closed at the date's last bar, a price no real fill gives) and a locked limit at a date's end.
+- Calendar digest: confirmation.calendar holds a sha256 over W's trade dates, open and
+  must-be-flat intervals per member group (pfb.wcalendar/1) and the count of rule-derived dates per group.
+  Registration refuses calendars that cannot give it (CalendarUnusable: W not covered, a root no calendar
+  lists, a pin mismatch); the verdict script and `pfb registry verify` recompute it and refuse a different one
+  (CalendarDigestMismatch, no verdict written); the ledger replay checks its shape only.
+- Known limits: a rule-derived date of W corrected after registration moves the digest and refuses that read's
+  verdict for good, so check W's rule-derived dates against the exchange's published schedule before
+  registration; a wrong row moves one date's flatten time or drops the date, it does not
+  change the test's size. power.min_edge_cents_alpha is still an integer compared exactly in every hypothesis
+  record, so a maths-library change at a rounding edge could still stop a replay.
+- Records: kinds confirm_read, confirm_begin and confirm_verdict in the same hash-chained ledger
+  (src/pfb/registry/confirmkeys.py). The count of confirmation reads is reported apart from N; each member
+  trial's run adds to N like any trial (R7).

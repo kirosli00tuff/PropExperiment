@@ -89,5 +89,5 @@ def test_e7_e9_every_result_warns_of_price_limits_and_a_zero_slippage_model_warn
 
 def test_e10_the_engine_version_rose_with_the_e5_fill_convention() -> None:
     # 0.2.0 fill convention; 0.3.0 the price-limit rule on; 0.3.1 the lock and forced-exit cost
-    # fixes (no trial ran at 0.3.0)
-    assert ENGINE_VERSION == "pfb-engine/0.3.1"
+    # fixes (no trial ran at 0.3.0); 0.4.0 strategies can receive day inputs
+    assert ENGINE_VERSION == "pfb-engine/0.4.0"

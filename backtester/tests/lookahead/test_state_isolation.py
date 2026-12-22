@@ -220,15 +220,30 @@ class _Recorder:
         return out
 
 
+class _SizeRecorder(_Recorder):
+    """Keeps each call's length and the last outputs only: the session sweep makes thousands of calls, and
+    keeping every call's arrays takes more than 5 GB."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.sizes: list[int] = []
+
+    def __call__(self, bars: Mapping[str, np.ndarray], params: Mapping[str, object]) -> dict[str, np.ndarray]:
+        self.sizes.append(len(bars["close"]))
+        out = super().__call__(bars, params)
+        self.calls, self.params, self.outputs = [], [], [out]
+        return out
+
+
 def test_truncated_calls_come_first_and_the_full_call_last() -> None:
     # Arrange
     bars = synthetic_bars("MNQ", seed=4)
     n = len(bars["close"])
-    recorder = _Recorder()
+    recorder = _SizeRecorder()
     # Act
     result = lookahead_check(recorder, bars, {}, 4, sweep_sessions=5)
     # Assert
-    sizes = [len(c["close"]) for c in recorder.calls]
+    sizes = recorder.sizes
     assert sizes[-1] == n and max(sizes[:-1]) == n - 1
     assert result.calls == len(sizes)
     # the random and sweep cuts precede the n-1 call, strictly ascending

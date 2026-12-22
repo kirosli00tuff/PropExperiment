@@ -72,6 +72,18 @@ def plan_trial(
 ) -> Plan:
     """The trial's Plan; data files resolved through the gateway (no bar read)."""
     hyp, hyp_path = trial_hypothesis(args, config)
+    if hyp.confirmation is not None:  # a member of a confirmation read (pfb.runner.confirm)
+        from pfb.runner.confirm import plan_confirmation_member
+
+        return plan_confirmation_member(hyp, hyp_path, strategy, resolved, args, deps, config)
+    return plan_loaded(hyp, hyp_path, strategy, resolved, args, deps, config)
+
+
+def plan_loaded(
+    hyp: Hypothesis | BookHypothesis, hyp_path: Path, strategy: Any, resolved: dict[str, Any],
+    args: Mapping[str, Any], deps: RunnerDeps, config: RegistryConfig,
+) -> Plan:  # fmt: skip
+    """plan_trial after the file is loaded (split out unchanged)."""
     if isinstance(hyp, BookHypothesis):
         return _plan_member(hyp, hyp_path, strategy, resolved, args, deps, config)
     if (config.repo_root / hyp.strategy).resolve() != Path(strategy.path).resolve():

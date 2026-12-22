@@ -19,7 +19,11 @@ from pfb.prop.rules import RULES_BY_DAY, RULES_NEWEST, run_dated, simulate_eval,
 from pfb.prop.types import END_PASS
 
 FIXTURE = Path(__file__).parent / "fixtures" / "ka_static_50k.toml"
-PLAN_FILES = sorted(FIRMS_DIR.glob("*/*.toml"))
+# The 13 original 50K plan files this module's hashes were taken on; the 100K and 150K files are
+# covered by tests/prop/test_firm_sizes.py.
+PLAN_FILES = sorted(
+    p for p in FIRMS_DIR.glob("*/*.toml") if not re.search(r"_(100|150)k\.toml$", p.name)
+)
 READ_DATES = {"2026-11-16", "2026-11-17"}  # refresh; the live-rule note of 2026-11-17
 
 # sha256 of each plan file's parsed TOML document (canonical JSON) BEFORE added the version key: the

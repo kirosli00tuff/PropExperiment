@@ -1,4 +1,4 @@
-"""The pfb MCP server: ten tools, each a thin call of the pfb.app function of the same name.
+"""The pfb MCP server: eleven tools, each a thin call of the pfb.app function of the same name.
 
 No logic lives here beyond argument passing: every tool calls pfb.app (looked up at call time, so there is no
 second path) and returns its dict unchanged. A pfb.app.Refused becomes the refusal JSON of the result contract
@@ -88,12 +88,15 @@ def run_backtest(
     baseline: bool = True,
     walk_forward: bool = True,
     neighbourhood: bool = False,
+    allow_code_change: bool = False,
 ) -> JsonDict:
     """Run a strategy (kind synthetic, engine_check or trial) and return the result contract.
 
     A trial counts in N and needs a registered hypothesis; its suite switches and prop arguments must stay
     at their defaults and seed is left out, because the hypothesis fixes them (its lookahead_seed is the
-    seed; another seed is refused). Other kinds: seed None means 0.
+    seed; another seed is refused). Other kinds: seed None means 0. A trial whose hypothesis's earlier
+    trials all began at another code_sha256 is refused (CodeChanged): its configurations would count again;
+    allow_code_change=True begins it anyway.
     """
     return _answer(
         lambda: app.run_backtest(
@@ -114,6 +117,7 @@ def run_backtest(
             baseline=baseline,
             walk_forward=walk_forward,
             neighbourhood=neighbourhood,
+            allow_code_change=allow_code_change,
         )
     )
 
@@ -176,6 +180,12 @@ def trial_count() -> JsonDict:
     return _answer(lambda: app.trial_count())
 
 
+def book_report(hypothesis_id: str, prop_mc: int | None = None, prop_seed: int | None = None) -> JsonDict:
+    """A registered book (schema 3) read as one test: capped pooled totals, gate, clause 8, rho check, caps
+    and, with prop_mc and prop_seed, the prop Monte Carlo under its account. Reads only; N unchanged."""
+    return _answer(lambda: app.book_report(hypothesis_id, prop_mc=prop_mc, prop_seed=prop_seed))
+
+
 TOOLS: tuple[Callable[..., JsonDict], ...] = (
     list_instruments,
     list_firms,
@@ -187,12 +197,13 @@ TOOLS: tuple[Callable[..., JsonDict], ...] = (
     get_run,
     compare_runs,
     trial_count,
+    book_report,
 )
 TOOL_NAMES: tuple[str, ...] = tuple(tool.__name__ for tool in TOOLS)
 
 
 def build_server() -> MCPServer:
-    """A fresh server with the ten tools registered (no transport started)."""
+    """A fresh server with the eleven tools registered (no transport started)."""
     server: MCPServer = MCPServer(
         SERVER_NAME, version=pfb.__version__, instructions=INSTRUCTIONS, log_level="WARNING"
     )

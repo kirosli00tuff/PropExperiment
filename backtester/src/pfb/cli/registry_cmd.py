@@ -22,6 +22,7 @@ import typer
 
 from pfb.data.errors import GatewayRefusal
 from pfb.data.paths import DEFAULT_PATHS_TOML, load_paths
+from pfb.engine.strategy import DayInputsError
 from pfb.registry.api import RegistryConfig, checkpoint, create_genesis, hypothesis_record, status, sync
 from pfb.registry.errors import RegistryError
 from pfb.runner.api import RunRefused
@@ -65,6 +66,7 @@ def status_command(paths_toml: Path = PATHS_OPTION) -> None:
         "pe_changed": list(report.pe_changed),
         "open_or_crashed": list(report.open_runs),
         "hypotheses": list(report.hypotheses),
+        "confirmation": dict(report.confirmation),  # confirmation reads, counted apart from N
     }
     typer.echo(json.dumps(out, sort_keys=True))
 
@@ -86,9 +88,14 @@ def verify_command(paths_toml: Path = PATHS_OPTION, runs_dir: Path = RUNS_DIR_OP
         state = read_state(registry_config(paths_toml))
     except (RegistryError, GatewayRefusal) as exc:
         raise _refused(exc) from exc
+    from pfb.confirm.recheck import recheck_verdicts
+
     report = verify_folders(state, runs_dir)
-    typer.echo(json.dumps({"chain": "ok", "n": state.n, "folders": report.to_json()}, sort_keys=True))
-    if not report.ok:
+    config = registry_config(paths_toml)
+    verdicts = recheck_verdicts(state, runs_dir, config.repo_root)  # each verdict recomputed (4e)
+    out = {"chain": "ok", "n": state.n, "folders": report.to_json(), "confirmation": verdicts.to_json()}
+    typer.echo(json.dumps(out, sort_keys=True))
+    if not (report.ok and verdicts.ok):
         raise typer.Exit(code=EXIT_REFUSED)
 
 
@@ -138,7 +145,7 @@ JSON_OPTION = typer.Option(False, "--json", help="Print the appended record as o
 def _dry_run(path: Path, paths_toml: Path) -> None:
     try:
         refusals = dry_run(path, default_deps(paths_toml))
-    except (RegistryError, GatewayRefusal, RunRefused) as exc:
+    except (RegistryError, GatewayRefusal, RunRefused, DayInputsError) as exc:
         raise _refused(exc) from exc
     out = {
         "schema": "pfb.registration_check/1",
@@ -165,7 +172,7 @@ def register_command(
         return
     try:
         line = register(path, default_deps(paths_toml))
-    except (RegistryError, GatewayRefusal, RunRefused) as exc:
+    except (RegistryError, GatewayRefusal, RunRefused, DayInputsError) as exc:
         raise _refused(exc) from exc
     record = line.record
     if json_flag:

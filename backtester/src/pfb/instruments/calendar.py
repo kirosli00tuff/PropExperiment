@@ -21,6 +21,9 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from pfb.instruments.calendar_pin import CALENDAR_FILE_SHA256, CALENDARS_SHA256
+from pfb.registry.codehash import calendars_sha256
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CALENDAR_DIR = REPO_ROOT / "config" / "calendars"
 CALENDAR_SCHEMA = "pfb.calendar/1"
@@ -52,6 +55,10 @@ class SessionModelError(CalendarError):
 
 class NotATradeDate(CalendarError):
     """The date is covered but the calendar books no session on it."""
+
+
+class CalendarPinMismatch(CalendarFileError):
+    """config/calendars holds bytes or a file set other than the pinned ones (instruments.calendar_pin)."""
 
 
 def day_ordinal(day: date) -> int:
@@ -123,6 +130,7 @@ class Era:
     weekend_from: date | None
     unsourced: frozenset[date]
     subgroup_of_root: Mapping[str, str]
+    rule_derived: frozenset[date]  # rows from pfb.instruments.holiday_rule, not read from CME (SOURCES.md)
 
     def spec_for(self, day: date) -> SessionSpec:
         found = [s for s in self.sessions if s.holds(day)]
@@ -166,6 +174,7 @@ class FlatByRule:
     early_close_lead_min: int
     topstep_close_by: Mapping[date, int | None]  # None: markets closed
     topstep_lead_by_year: Mapping[int, int]
+    topstep_rule_derived: frozenset[date]  # topstep_close_by rows from the rule, not read from Topstep
 
 
 @dataclass(frozen=True)
@@ -203,6 +212,14 @@ class GroupCalendar:
             raise CalendarCoverageError(
                 f"{self.group}: {first}..{last} outside the calendar coverage {self.first}..{self.last}"
             )
+
+    def rule_derived_in(self, first: date, last: date) -> tuple[date, ...]:
+        """The dates in [first, last] whose rows (any era, or the Topstep close-by) are rule-derived,
+        ascending: the dates to re-check against the exchange's published schedule before a read begins."""
+        if first > last:
+            raise CalendarCoverageError(f"{self.group}: first {first} is after last {last}")
+        marked = {d for era in self.eras for d in era.rule_derived} | set(self.flat_by.topstep_rule_derived)
+        return tuple(sorted(d for d in marked if first <= d <= last))
 
     def books(self, day: date) -> bool:
         """``day`` is a covered trade date (upstream open_intervals: covers or a covered booked-forward
@@ -388,6 +405,7 @@ def _era(raw: dict[str, Any], where: str) -> Era:
         weekend_from=None if weekend_from is None else _date(weekend_from, here),
         unsourced=frozenset(_date(d, here) for d in raw["unsourced"]),
         subgroup_of_root={str(k): str(v) for k, v in raw["subgroup_of_root"].items()},
+        rule_derived=frozenset(_date(d, here) for d in raw.get("rule_derived", [])),
     )
 
 
@@ -409,6 +427,7 @@ def _flat_by(raw: dict[str, Any], where: str) -> FlatByRule:
             _year(y, here): _count(m, here, f"topstep_lead_min_by_year[{y}]")
             for y, m in raw["topstep_lead_min_by_year"].items()
         },
+        topstep_rule_derived=frozenset(_date(d, here) for d in raw.get("topstep_rule_derived", [])),
     )
 
 
@@ -421,6 +440,23 @@ def _check_eras(eras: tuple[Era, ...], where: str) -> None:
     for a, b in zip(eras, eras[1:], strict=False):
         if a.last >= b.first:
             raise _fail(where, f"eras {a.name} and {b.name} overlap or are out of order")
+
+
+def _era_row_dates(era: Era) -> set[date]:
+    return {
+        *era.full_closures, *era.early_halts, *era.late_opens, *era.booked_forward, *era.delayed_starts,
+    }  # fmt: skip
+
+
+def _check_marks(eras: tuple[Era, ...], flat_by: FlatByRule, where: str) -> None:
+    """A rule-derived mark names a row the file holds (an unmarked date is not silently marked)."""
+    for era in eras:
+        bare = sorted(era.rule_derived - _era_row_dates(era))
+        if bare:
+            raise _fail(where, f"era {era.name}: rule_derived dates without a row {[str(d) for d in bare]}")
+    bare = sorted(flat_by.topstep_rule_derived - set(flat_by.topstep_close_by))
+    if bare:
+        raise _fail(where, f"topstep_rule_derived dates without a close-by row {[str(d) for d in bare]}")
 
 
 def parse_calendar(raw: bytes, path: Path, group: str | None = None) -> GroupCalendar:
@@ -440,6 +476,7 @@ def parse_calendar(raw: bytes, path: Path, group: str | None = None) -> GroupCal
             raise
         raise _fail(where, f"malformed calendar file ({type(exc).__name__}: {exc})") from exc
     _check_eras(eras, where)
+    _check_marks(eras, flat_by, where)
     if payload["group"] not in GROUPS or not roots:
         raise _fail(where, f"unknown group {payload['group']!r} or no roots")
     return GroupCalendar(
@@ -448,21 +485,63 @@ def parse_calendar(raw: bytes, path: Path, group: str | None = None) -> GroupCal
     )  # fmt: skip
 
 
+def pinned_calendars_sha256() -> str:
+    """The pinned calendars sha256 (pfb.registry.codehash.calendars_sha256 over the pinned files), for a
+    record that names the calendars a verdict counted trade dates on."""
+    return CALENDARS_SHA256
+
+
+def _pin_differences(directory: Path) -> list[str]:
+    found = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(directory.glob("*.json"))
+        if p.is_file()
+    }
+    names = sorted(set(found) | set(CALENDAR_FILE_SHA256))
+    return [n for n in names if found.get(n) != CALENDAR_FILE_SHA256.get(n)]
+
+
+def verify_calendars_pin(directory: Path | None = None) -> str:
+    """The calendars sha256 of ``directory`` (default config/calendars) when its *.json files are exactly the
+    pinned ones; CalendarPinMismatch otherwise (an added, missing or edited file)."""
+    folder = directory or CALENDAR_DIR
+    differ = _pin_differences(folder)
+    if differ:
+        raise CalendarPinMismatch(f"calendar pin mismatch: {differ} in {folder} differ from calendar_pin")
+    digest = calendars_sha256(folder)
+    if digest != CALENDARS_SHA256:  # pragma: no cover - equal file pins give the equal aggregate
+        raise CalendarPinMismatch(
+            f"calendar pin mismatch: calendars sha256 {digest} is not {CALENDARS_SHA256}"
+        )
+    return digest
+
+
+def _is_pinned_dir(directory: Path) -> bool:
+    return directory.resolve() == CALENDAR_DIR.resolve()
+
+
 @lru_cache(maxsize=64)
 def load_calendar(group: str, directory: Path | None = None) -> GroupCalendar:
-    """The calendar of ``group`` from ``<directory>/<group>.json`` (default config/calendars)."""
+    """The calendar of ``group`` from ``<directory>/<group>.json`` (default config/calendars). From
+    config/calendars the file's bytes and the directory's file set must equal the pin (CalendarPinMismatch);
+    another directory (a test fixture) is not pinned."""
     if group not in GROUPS:
         raise CalendarFileError(f"unknown group {group!r} (groups {list(GROUPS)})")
-    path = (directory or CALENDAR_DIR) / f"{group}.json"
+    folder = directory or CALENDAR_DIR
+    path = folder / f"{group}.json"
     if not path.is_file():
         raise CalendarFileError(f"{path} does not exist")
-    return parse_calendar(path.read_bytes(), path, group)
+    raw = path.read_bytes()
+    if _is_pinned_dir(folder):
+        verify_calendars_pin(folder)
+        if hashlib.sha256(raw).hexdigest() != CALENDAR_FILE_SHA256.get(path.name):
+            raise CalendarPinMismatch(f"calendar pin mismatch: {path.name} changed while it was read")
+    return parse_calendar(raw, path, group)
 
 
 __all__ = [
     "CALENDAR_DIR", "CALENDAR_SCHEMA", "CT", "GROUPS", "NS_PER_MIN", "CalendarCoverageError", "CalendarError",
-    "CalendarFileError", "Era", "FlatByRule", "GroupCalendar", "NotATradeDate", "Segment",
-    "SessionModelError",
-    "SessionSpec", "ct_date_of", "ct_ns", "day_ordinal", "from_day_ordinal", "load_calendar",
-    "parse_calendar",
+    "CalendarFileError", "CalendarPinMismatch", "Era", "FlatByRule", "GroupCalendar", "NotATradeDate",
+    "Segment", "SessionModelError", "SessionSpec", "ct_date_of", "ct_ns", "day_ordinal", "from_day_ordinal",
+    "load_calendar", "parse_calendar", "pinned_calendars_sha256", "verify_calendars_pin",
 ]  # fmt: skip

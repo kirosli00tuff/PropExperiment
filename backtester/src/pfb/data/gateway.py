@@ -4,15 +4,22 @@ bars() refuses (raises) instead of filtering: a request touching a closed window
 opened; every returned row is then checked again against the bound, the closed windows (label and time), the
 store order and the tick grid. Prices come back as int64 vendor ticks. No upstream code is imported.
 files_for() names, without reading a bar, exactly the catalog entries bars() reads, in read order (ADR A14 d).
+The designated never-read window (config/confirmation_windows.toml) is refused the same way, after
+the closed windows, on the request and on every returned row, unless the call carries a ConfirmationGrant the
+gateway verifies against the ledger view it loads itself (pfb.data.grant). Of the closed windows such a grant
+lifts only pfb.data.lift.LIFTABLE_CLOSED_WINDOWS (demo_holdout_tail), only for a request inside its W within a
+designated window and only for rows inside W; every other closed window stays binding.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import polars as pl
@@ -27,6 +34,7 @@ from pfb.data.catalog import (
     check_pin_status,
     file_sha256,
 )
+from pfb.data.confirmwindows import ConfirmationWindowTable, load_confirmation_windows
 from pfb.data.errors import (
     BadRequest,
     BoundBreached,
@@ -42,6 +50,16 @@ from pfb.data.errors import (
     TickMismatch,
     WindowTableMismatch,
 )
+from pfb.data.grant import (
+    ConfirmationGrant,
+    TodaySource,
+    ViewLike,
+    check_request,
+    check_rows,
+    load_view,
+    repo_view,
+    today_ct,
+)
 from pfb.data.guards import (  # CT and bound_ns now live in guards; imported here for the gateway's users
     CT,
     bound_ns,
@@ -50,6 +68,7 @@ from pfb.data.guards import (  # CT and bound_ns now live in guards; imported he
     pinned_window_table,
     refuse_real_store_roots,
 )
+from pfb.data.lift import Lift, lift_or_refuse
 from pfb.data.paths import (
     DEFAULT_PATHS_TOML,
     ERA_HIST,
@@ -60,6 +79,9 @@ from pfb.data.paths import (
     check_path,
 )
 from pfb.data.windows import CLOSED_WINDOWS_SHA256, WindowTable
+
+if TYPE_CHECKING:
+    from pfb.registry.api import RegistryConfig
 
 PRICE_SCALE = 1_000_000_000
 GRID_TOLERANCE = 1e-6
@@ -212,6 +234,13 @@ def metadata_tick_fixed(path: Path) -> int | None:
     return value
 
 
+@dataclass(frozen=True)
+class _NoReads:
+    """The confirmation view of a synthetic gateway without a registry: every grant is read_unknown."""
+
+    reads: dict[int, Any]
+
+
 def _positive_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
@@ -234,6 +263,7 @@ class DataGateway:
         pinned = pinned_window_table(windows)
         self._setup(paths, pinned, check_catalog_windows(catalog, CLOSED_WINDOWS_SHA256), tick_fixed_of,
                     price_factor_of)  # fmt: skip
+        self._bind_confirmation(load_confirmation_windows(), repo_view(paths.upstream_root), today_ct)
 
     @classmethod
     def for_synthetic_stores(
@@ -245,15 +275,31 @@ class DataGateway:
         price_factor_of: Callable[[str], int],
         *,
         paths_toml: Path = DEFAULT_PATHS_TOML,
+        confirmation_windows: ConfirmationWindowTable | None = None,
+        registry: RegistryConfig | None = None,
+        today: TodaySource | None = None,
+        view_loader: Callable[[Any], ViewLike] | None = None,
     ) -> DataGateway:
         """TEST FACTORY: any window table, but every store root must lie away from the real store locations
-        (the roots of config/paths.toml when it exists); the catalog must be built against that table."""
+        (the roots of config/paths.toml when it exists); the catalog must be built
+        against that table. confirmation_windows None binds the PINNED designated table (an explicit
+        ConfirmationWindowTable.empty() is the only way to read synthetic rows dated in it); registry None
+        makes every grant read_unknown; view_loader (default load_view) maps the registry to its view;
+        today (a date or a callable, default today_ct) is the America/Chicago date the grant rules use."""
         refuse_real_store_roots(paths, paths_toml)
         if not isinstance(windows, WindowTable):
             raise WindowTableMismatch(f"windows is a {type(windows).__name__}, not a WindowTable")
+        table = load_confirmation_windows() if confirmation_windows is None else confirmation_windows
+        if not isinstance(table, ConfirmationWindowTable):
+            raise WindowTableMismatch(f"confirmation_windows is a {type(table).__name__}")
+        loader = load_view if view_loader is None else view_loader
+        view: Callable[[], ViewLike] = (
+            (lambda: _NoReads({})) if registry is None else (lambda: loader(registry))
+        )
         gateway = cls.__new__(cls)
         gateway._setup(paths, windows, check_catalog_windows(catalog, windows.sha256), tick_fixed_of,
                        price_factor_of)  # fmt: skip
+        gateway._bind_confirmation(table, view, today_ct if today is None else today)
         return gateway
 
     def _setup(
@@ -271,6 +317,18 @@ class DataGateway:
         self._price_factor_of = price_factor_of
         self._provenance: tuple[ProvenanceRecord, ...] = ()
 
+    def _bind_confirmation(
+        self, table: ConfirmationWindowTable, view: Callable[[], ViewLike], today: TodaySource
+    ) -> None:
+        self._confirmation = table
+        self._view_source = view
+        self._today = today
+
+    @property
+    def confirmation_windows(self) -> ConfirmationWindowTable:
+        """The designated never-read table this gateway refuses (the pinned one outside tests)."""
+        return self._confirmation
+
     @property
     def catalog(self) -> Catalog:
         """The catalog this gateway reads from."""
@@ -281,32 +339,34 @@ class DataGateway:
         """Per file of the last successful read: path, era, sha256, rows returned."""
         return self._provenance
 
-    def files_for(self, root: str, first: date, last: date) -> tuple[CatalogEntry, ...]:
+    def files_for(
+        self, root: str, first: date, last: date, *, grant: ConfirmationGrant | None = None
+    ) -> tuple[CatalogEntry, ...]:
         """Exactly the entries bars() reads, in read order (era, first trade date, path); no file is opened.
 
         Raises what bars() raises before opening a file: a bad request, a request touching a closed label
-        range, no covering file, an unsupported era, or a producer pin mismatch.
+        range, a request touching the designated window without a grant that verifies (j only: files_for
+        names files and reads no row), no covering file, an unsupported era, or a upstream pin mismatch.
         """
-        self._check_dates(root, first, last)
-        refusal = self._windows.request_refusal(root, first, last)
-        if refusal is not None:
-            raise refusal
-        entries = self._select(root, first, last)
-        for entry in entries:
-            _check_entry_admissible(entry)
-        return entries
+        return self._files(root, first, last, grant, self._view_once(), require_run=False)[0]
 
-    def bars(self, root: str, first: date, last: date, session: Session = ALL) -> pl.DataFrame:
+    def bars(
+        self, root: str, first: date, last: date, session: Session = ALL, *,
+        grant: ConfirmationGrant | None = None,
+    ) -> pl.DataFrame:  # fmt: skip
+        """Bars of root over first..last; a grant must also name an open member trial of its read."""
         self._provenance = ()
         _check_session(session)
-        entries = self.files_for(root, first, last)
+        view = self._view_once()
+        entries, lift = self._files(root, first, last, grant, view, require_run=True)
         tick_fixed = self._tick_fixed(root)
         exchange_factor = self._price_factor(root)
         checked = [self._check_file(entry, root, tick_fixed, exchange_factor) for entry in entries]
         frame = pl.concat(
             [self._scan(path, entry, idx, first, last) for idx, (path, entry, _) in enumerate(checked)]
         )
-        self._check_rows(root, first, last, frame)
+        self._check_rows(root, first, last, frame, lift)
+        check_rows(self._confirmation, root, frame, grant, view, self._today)
         frame = self._with_ticks(frame, tick_fixed, root).with_columns(ct_minute_expr())
         if isinstance(session, ClockWindow):
             frame = frame.filter(session.expr())
@@ -314,6 +374,36 @@ class DataGateway:
         return frame.select(OUTPUT_COLUMNS)
 
     # ---------------------------------------------------------------- steps ----
+    def _view_once(self) -> Callable[[], ViewLike]:
+        """The ledger view, loaded at most once per call and only when a grant must be verified."""
+        return functools.cache(self._view_source)
+
+    def _files(
+        self, root: str, first: date, last: date, grant: ConfirmationGrant | None,
+        view: Callable[[], ViewLike], *, require_run: bool,
+    ) -> tuple[tuple[CatalogEntry, ...], Lift | None]:  # fmt: skip
+        self._check_dates(root, first, last)
+        lift = self._closed_request(root, first, last, grant, view, require_run=require_run)
+        check_request(
+            self._confirmation, root, first, last, grant, view, self._today, require_run=require_run
+        )
+        entries = self._select(root, first, last)
+        for entry in entries:
+            _check_entry_admissible(entry)
+        return entries, lift
+
+    def _closed_request(
+        self, root: str, first: date, last: date, grant: ConfirmationGrant | None,
+        view: Callable[[], ViewLike], *, require_run: bool,
+    ) -> Lift | None:  # fmt: skip
+        """None when the request touches no closed window; the verified lift (pfb.data.lift) of a request
+        inside a grant's W; else the closed window's own refusal is raised."""
+        refusal = self._windows.request_refusal(root, first, last)
+        if refusal is None:
+            return None
+        return lift_or_refuse(refusal, self._windows, self._confirmation, root, first, last, grant, view,
+                              self._today, require_run=require_run)  # fmt: skip
+
     def _check_dates(self, root: str, first: date, last: date) -> None:
         for name, value in (("first", first), ("last", last)):
             if not isinstance(value, date) or isinstance(value, datetime):
@@ -385,14 +475,18 @@ class DataGateway:
             pl.lit(entry.era).alias("era"), pl.lit(idx, dtype=pl.Int32).alias(_FILE_IDX)
         )
 
-    def _check_rows(self, root: str, first: date, last: date, frame: pl.DataFrame) -> None:
+    def _check_rows(
+        self, root: str, first: date, last: date, frame: pl.DataFrame, lift: Lift | None = None
+    ) -> None:
         label, ts = pl.col(_LABEL), pl.col("ts_event")
         if frame.select((~label.is_between(pl.lit(first), pl.lit(last))).sum()).item():
             raise BoundBreached(f"{root}: a returned label lies outside {first}..{last}")
         bound = bound_ns(last)
         if frame.select((ts >= pl.lit(bound, dtype=pl.Int64)).sum()).item():
             raise BoundBreached(f"{root}: a row stamped at or after 17:00 CT on {last}")
-        hit = self._windows.first_closed_row(root, frame, _LABEL, "ts_event")
+        lifted = frozenset() if lift is None else lift.window_ids
+        exempt = None if lift is None else lift.exempt(_LABEL, ("ts_event",))
+        hit = self._windows.first_closed_row(root, frame, _LABEL, "ts_event", lifted=lifted, exempt=exempt)
         if hit is not None:
             raise ClosedWindowRefused(
                 hit[0], f"{root}: {hit[1]} returned row(s) inside closed window {hit[0]}"

@@ -97,7 +97,7 @@ def test_a_trial_replayed_after_a_committed_engine_change_is_a_new_configuration
     first = trial_env.begin_trial()
     trial_env.write(ENGINE_REL, "v = 2  # a different fill rule\n")
     trial_env.commit()
-    second = trial_env.begin_trial()
+    second = trial_env.begin_trial(allow_code_change=True)  # refused without the override
     assert (first.n_before, first.n_after, second.n_before, second.n_after) == (302, 303, 303, 304)
     assert first.record["configurations"] != second.record["configurations"]
 
@@ -107,7 +107,7 @@ def test_an_edit_hidden_by_assume_unchanged_still_changes_the_configuration(tria
     first = trial_env.begin_trial()
     git(trial_env.repo, "update-index", "--assume-unchanged", ENGINE_REL)
     trial_env.write(ENGINE_REL, "v = 3  # edited, hidden from git status\n")
-    second = trial_env.begin_trial()
+    second = trial_env.begin_trial(allow_code_change=True)  # refused without the override
     assert second.record["git_dirty"] is False
     assert second.n_after == first.n_after + 1
 

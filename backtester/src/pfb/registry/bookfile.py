@@ -55,6 +55,7 @@ from typing import Any
 
 from pfb.analysis.spec import SuiteSpec
 from pfb.registry.chain import canonical_bytes, sha256_hex
+from pfb.registry.confirmdecl import ConfirmationDecl
 from pfb.registry.errors import (
     BookInvalid,
     ChainBroken,
@@ -79,6 +80,7 @@ from pfb.registry.hypfile import (
     _secondary,  # pyright: ignore[reportPrivateUsage]
     _string,  # pyright: ignore[reportPrivateUsage]
     _suite,  # pyright: ignore[reportPrivateUsage]
+    confirmation_of,
     lookahead_seed_fields,
 )
 from pfb.registry.inputs import ID_RE, SHA_RE, GridValue, iso_date
@@ -117,6 +119,48 @@ MEMBER_RECORD_KEYS = frozenset(
     }
 )  # fmt: skip
 SCHEMA2_ONLY_NULL = ("strategy_path", "strategy_sha256", "bar_minutes", "session", "grid")
+# optional [book.correlation] (runs, measured); the record's book object carries "correlation" only
+# when the file declares it, so a file without it registers byte-identical to before.
+CORRELATION_SOURCE_KEY = "correlation"
+CORRELATION_SOURCE_KEYS = frozenset({"runs", "measured"})
+
+
+@dataclass(frozen=True)
+class BookCorrelation:
+    """[book.correlation]: the discovery runs the member correlation was measured on, and the value."""
+
+    runs: tuple[str, ...]
+    measured: float
+
+    def to_json(self) -> dict[str, Any]:
+        return {"runs": list(self.runs), "measured": self.measured}
+
+
+def correlation_source_ok(value: object) -> bool:
+    """A record's book "correlation": {"runs": non-empty distinct ids, "measured": finite in [-1, 1]}."""
+    if not isinstance(value, dict) or set(value) != CORRELATION_SOURCE_KEYS:
+        return False
+    runs, measured = value["runs"], value["measured"]
+    return (
+        isinstance(runs, list)
+        and bool(runs)
+        and all(isinstance(r, str) and r for r in runs)
+        and len(set(runs)) == len(runs)
+        and _number(measured)
+        and math.isfinite(float(measured))
+        and -1 <= float(measured) <= 1
+    )
+
+
+def _book_correlation(raw: object, where: str) -> BookCorrelation | None:
+    if raw is None:
+        return None
+    if not correlation_source_ok(raw):
+        raise BookInvalid(
+            f"{where}: [book.correlation] holds runs (distinct run ids, at least one) and measured (-1 to 1)"
+        )
+    assert isinstance(raw, dict)
+    return BookCorrelation(runs=tuple(raw["runs"]), measured=float(raw["measured"]))
 
 
 @dataclass(frozen=True)
@@ -158,6 +202,8 @@ class BookHypothesis:
     member_correlation_reason: str
     lookahead_seed: int = DEFAULT_LOOKAHEAD_SEED
     lookahead_seed_reason: str = ""  # required when the seed is not the program's
+    correlation: BookCorrelation | None = None  # [book.correlation]
+    confirmation: ConfirmationDecl | None = None  # [confirmation]
 
     @property
     def windows(self) -> tuple[tuple[str, str], ...]:
@@ -384,7 +430,7 @@ def _member(raw: object, what: str) -> BookMember:
 
 
 def _book_table(raw: object, where: str) -> tuple[str, str, str, tuple[BookMember, ...]]:
-    if not isinstance(raw, dict) or set(raw) != BOOK_TABLE_KEYS:
+    if not isinstance(raw, dict) or set(raw) - {CORRELATION_SOURCE_KEY} != BOOK_TABLE_KEYS:
         raise BookInvalid(f"{where}: [book] has exactly the keys {sorted(BOOK_TABLE_KEYS)}")
     account = _string(raw["account"], f"{where}: book.account")
     if not PLAN_RE.fullmatch(account):
@@ -507,6 +553,8 @@ def parse_book(data: bytes, where: str) -> BookHypothesis:
         member_correlation_reason=reason,
         lookahead_seed=seed,
         lookahead_seed_reason=seed_reason,
+        correlation=_book_correlation(raw["book"].get(CORRELATION_SOURCE_KEY), where),
+        confirmation=confirmation_of(raw, where),
     )
 
 
@@ -551,7 +599,8 @@ def _book_record_shape(record: Mapping[str, Any], where: str) -> list[Mapping[st
     members = book.get("members") if isinstance(book, dict) else None
     shaped = (
         isinstance(book, dict)
-        and set(book) == BOOK_RECORD_KEYS
+        and set(book) - {CORRELATION_SOURCE_KEY} == BOOK_RECORD_KEYS
+        and (CORRELATION_SOURCE_KEY not in book or correlation_source_ok(book[CORRELATION_SOURCE_KEY]))
         and isinstance(book["account"], str)
         and bool(PLAN_RE.fullmatch(book["account"]))
         and book["cap"] == CAP_PLAN

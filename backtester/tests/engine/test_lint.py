@@ -176,7 +176,7 @@ def test_e1_local_stores_and_constant_defaults_pass() -> None:
     assert lint_source(source) == []
 
 
-# ------------------------------------------- B1: ndarray only inside annotations ----
+# ------------------------------------------- ndarray only inside annotations ----
 NDARRAY_RULE = "ndarray_outside_annotation"
 LEAK_ALIAS = NP + (  # the alias trick of an uninitialized-memory leak probe, cut down
     "RAW = np.ndarray\n\ndef _scan(n):\n    buf = RAW((n,), dtype=np.int64)\n    return buf\n"

@@ -16,7 +16,10 @@ from pathlib import Path
 import pfb.dash
 
 DASH_DIR = Path(pfb.dash.__file__).resolve().parent
-ALLOWED_REGISTRY_API = {"REPO_ROOT", "LEDGER_REL", "RegistryConfig", "read_state", "status"}
+# code_change and code_change_text read a LedgerState and build text; they write nothing.
+ALLOWED_REGISTRY_API = {
+    "REPO_ROOT", "LEDGER_REL", "RegistryConfig", "read_state", "status", "code_change", "code_change_text",
+}  # fmt: skip
 WRITER_NAMES = {
     "begin",
     "finish",

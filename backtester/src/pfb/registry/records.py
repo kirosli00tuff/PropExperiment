@@ -47,7 +47,9 @@ from fractions import Fraction
 from typing import Any
 
 from pfb.analysis.power import ALPHA_RULE, LEGACY_ALPHA_RULE, TRADING_DAYS_PER_YEAR
+from pfb.registry import confirmkeys as ck
 from pfb.registry.bookfile import (
+    CORRELATION_SOURCE_KEY,
     check_book_record,
     is_book_record,
     member_index,
@@ -160,6 +162,9 @@ KEYS: Mapping[str, frozenset[str]] = {
     HYPOTHESIS: _HYPOTHESIS_TIER2 | {SEED_KEY, SEED_REASON_KEY},
     RESULT: _RESULT_TIER2 | {ARTIFACT_SHA_KEY},
     **dict.fromkeys(RUN_KINDS, _RUN_TIER2 | {"calendars_sha256", "lookahead_signal", "power"}),
+    ck.CONFIRM_READ: _HYPOTHESIS_TIER2 | {SEED_KEY, SEED_REASON_KEY, ck.CONFIRMATION_KEY},
+    ck.CONFIRM_BEGIN: _COMMON | ck.BEGIN_BODY_KEYS,
+    ck.CONFIRM_VERDICT: _COMMON | ck.VERDICT_BODY_KEYS,
 }
 CODE_KEY = "code_sha256"
 CALENDARS_KEY = "calendars_sha256"
@@ -225,6 +230,11 @@ class LedgerState:
     results: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     begin_sha256: Mapping[str, str] = field(default_factory=dict)
     engine_check_shas: frozenset[str] = frozenset()
+    confirm_reads: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)  # j -> record
+    confirm_begins: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)
+    confirm_verdicts: Mapping[int, Mapping[str, Any]] = field(default_factory=dict)
+    confirm_line_sha256: Mapping[str, str] = field(default_factory=dict)  # "read:<j>" etc. -> line sha
+    result_sha256: Mapping[str, str] = field(default_factory=dict)  # run_id -> its result line's sha256
 
     @property
     def n_local(self) -> int:
@@ -268,6 +278,8 @@ class _Replay:
     pinned_shas: set[str] = field(default_factory=set)
     book_counted: dict[str, dict[int, str]] = field(default_factory=dict)  # book id -> member -> config_id
     alpha_rule: int = LEGACY_ALPHA_RULE  # the newest alpha rule a hypothesis record has shown
+    result_sha: dict[str, str] = field(default_factory=dict)
+    confirm: Any = None  # pfb.registry.confirmrec.ConfirmReplay, created by its first record
 
     def _keys_ok(self, kind: str, record: Mapping[str, Any]) -> bool:
         """Exactly the kind's keys; for begin and result records one of the family's tiers, never below the
@@ -353,6 +365,11 @@ class _Replay:
         return self.n_pe - before
 
     def hypothesis(self, record: Mapping[str, Any], where: str) -> int:
+        self._register_hypothesis(record, where, global_power=True)
+        return 0
+
+    def _register_hypothesis(self, record: Mapping[str, Any], where: str, *, global_power: bool) -> None:
+        """Every hypothesis rule; the global-N power check only if global_power (R5 instead)."""
         hyp_id = record["hypothesis_id"]
         if hyp_id in self.hypotheses:
             raise HypothesisInvalid(f"{where}: hypothesis {hyp_id!r} is already registered; use a new id")
@@ -362,8 +379,8 @@ class _Replay:
             _check_seed_fields(record, where)
             self._require_no_open_test(record, where)
         if is_book_record(record):
-            self._book_hypothesis(record, where)
-            return 0
+            self._book_hypothesis(record, where, global_power)
+            return
         _check_hypothesis_rules(record, where)
         if record["strategy_sha256"] in self.engine_check_shas:
             raise EngineCheckStrategy(
@@ -373,16 +390,16 @@ class _Replay:
             )
         self._check_sd_source(record, where)
         n_used = record["n_before"] + record["budget"]
-        require_each_window(record["power"], record["windows"], n_used, where)
-        self._require_power_figures(
-            record,
-            lambda rule: hypothesis_power(record["power"], record["windows"], n_used, rule),
-            f"{where}: the power figures differ from the check recomputed at N {n_used}",
-        )
+        if global_power:
+            require_each_window(record["power"], record["windows"], n_used, where)
+            self._require_power_figures(
+                record,
+                lambda rule: hypothesis_power(record["power"], record["windows"], n_used, rule),
+                f"{where}: the power figures differ from the check recomputed at N {n_used}",
+            )
         self.hypotheses[hyp_id] = record
         self.configurations[hyp_id] = set()
         self.pinned_shas.add(record["strategy_sha256"])
-        return 0
 
     def spent(self, hypothesis_id: str) -> bool:
         """A hypothesis is finished when its budget is spent: as many configurations counted in N as its
@@ -421,22 +438,27 @@ class _Replay:
         if not (is_legacy and self.alpha_rule == LEGACY_ALPHA_RULE):
             raise ChainBroken(refusal)
 
-    def _book_hypothesis(self, record: Mapping[str, Any], where: str) -> None:
+    def _book_hypothesis(self, record: Mapping[str, Any], where: str, global_power: bool = True) -> None:
         """A book's hypothesis record: clauses 1, 5 and 6 (bookfile.check_book_record), rule
         C5 for every member, and the BOOK's power figures at N + K over the union of the member windows."""
         hyp_id = record["hypothesis_id"]
         check_book_record(record, where)
+        if CORRELATION_SOURCE_KEY in record["book"]:  # schema-3 [book.correlation]
+            _confirmrec().check_book_correlation(self, record, where)
         members = record["book"]["members"]
         if any(m["strategy_sha256"] in self.engine_check_shas for m in members):
             raise EngineCheckStrategy(
                 f"{where}: a member strategy of book {hyp_id!r} was run as an engine_check (rule C5)"
             )
         n_used = record["n_before"] + record["budget"]
-        self._require_power_figures(
-            record,
-            lambda rule: book_hypothesis_power(record["power"], member_windows(record), n_used, where, rule),
-            f"{where}: the book's power figures differ from the check recomputed at N {n_used}",
-        )
+        if global_power:
+            self._require_power_figures(
+                record,
+                lambda rule: book_hypothesis_power(
+                    record["power"], member_windows(record), n_used, where, rule
+                ),
+                f"{where}: the book's power figures differ from the check recomputed at N {n_used}",
+            )
         self.hypotheses[hyp_id] = record
         self.configurations[hyp_id] = set()
         self.book_counted[hyp_id] = {}
@@ -535,6 +557,7 @@ class _Replay:
             _check_artifact_shas(record, where)
         self.finished.add(run_id)
         self.results[run_id] = record
+        self.result_sha[run_id] = line_sha256(record)
         return 0
 
 
@@ -767,8 +790,10 @@ def _check_bound_to_book(record: Mapping[str, Any], hyp: Mapping[str, Any], wher
 def _trial_power(
     record: Mapping[str, Any], hyp: Mapping[str, Any], n_used: int, where: str
 ) -> dict[str, Any]:
-    """The begin's power object: a book's at the union of its member windows, else the trial's
+    """The begin's power object: a book's at the union of its member windows (clause 5), else the trial's
     own window."""
+    if hyp["kind"] == ck.CONFIRM_READ:  # R5's figures in place of the global-N check
+        return _confirmrec().member_begin_power(hyp, n_used)
     if is_book_record(hyp):
         return book_begin_power(hyp["power"], member_windows(hyp), n_used, where)
     window = [[record["first"], record["last"]]]
@@ -795,6 +820,8 @@ def _check_trial(state: _Replay, record: Mapping[str, Any], where: str) -> int:
         raise StrategyChanged(f"{where}: the strategy differs from the one hypothesis {hyp_id!r} pins")
     if record["git_dirty"] is not False:
         raise DirtyTree(f"{where}: a trial needs a clean git tree")
+    if hyp["kind"] == ck.CONFIRM_READ:
+        _confirmrec().check_member_trial(state, record, hyp, where)
     member = _check_bound_to_book(record, hyp, where) if book else None
     if member is None:
         _check_bound_to_hypothesis(record, hyp, where)
@@ -826,7 +853,14 @@ def _check_trial(state: _Replay, record: Mapping[str, Any], where: str) -> int:
     return len(new)
 
 
+def _confirmrec() -> Any:
+    from pfb.registry import confirmrec  # lazy: confirmrec imports this module
+
+    return confirmrec
+
+
 _HANDLERS = {
+    **{k: (lambda st, r, w, k=k: getattr(_confirmrec(), k)(st, r, w)) for k in ck.CONFIRM_KINDS},
     GENESIS: _Replay.genesis,
     SYNC: _Replay.sync,
     HYPOTHESIS: _Replay.hypothesis,
@@ -855,4 +889,6 @@ def replay(records: Sequence[Mapping[str, Any]]) -> LedgerState:
         results=dict(state.results),
         begin_sha256=dict(state.begin_sha),
         engine_check_shas=frozenset(state.engine_check_shas),
+        result_sha256=dict(state.result_sha),
+        **(_confirmrec().state_fields(state.confirm) if state.confirm is not None else {}),
     )

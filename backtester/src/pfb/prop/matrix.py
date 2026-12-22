@@ -150,7 +150,8 @@ def compact_estimate(est: Estimate) -> dict[str, Any]:
 def compact_result(
     result: MCResult, plan: PlanRules, plan_display: str, extra_warnings: Sequence[str]
 ) -> dict:
-    """The compact record of one plan (CLI_SCHEMA); the full MCResult is kept under "mc"."""
+    """The compact record of one plan (CLI_SCHEMA); the full MCResult is kept under "mc". payout_count
+    (mean payouts per purchase with its SE) sits beside "outputs", not in it: descriptive only."""
     return {
         "schema": CLI_SCHEMA, "firm": plan.firm, "plan": plan.plan, "size": plan.size, "label": plan.label,
         "plan_status": plan.status, "plan_path": plan_display, "plan_sha256": result.plan_sha256,
@@ -159,6 +160,7 @@ def compact_result(
         "horizon_funded": result.horizon_funded, "stress_ticks": result.stress_ticks,
         "tick_cents": result.tick_cents, "days_source": list(result.days_source), "n_days": result.n_days,
         "units": UNITS, "outputs": {name: compact_estimate(getattr(result, name)) for name in OUTPUTS},
+        "payout_count": None if result.payout_count is None else compact_estimate(result.payout_count),
         "eval_ends": result.eval_ends, "funded_ends": result.funded_ends, "counts": result.counts,
         "se_scope": result.se_scope, "payout_policy": PAYOUT_POLICY,
         "soft_daily_loss": result.soft_daily_loss, "plan_file_sha256": result.plan_file_sha256,

@@ -148,6 +148,12 @@ def session_window_ns(
     return max(start, ct_ns(trade_date, open_min)), min(end, ct_ns(trade_date, close_min))
 
 
+def rule_derived_dates(root: str, first: date, last: date, directory: Path | None = None) -> tuple[date, ...]:
+    """The dates in [first, last] whose calendar rows for root's group are rule-derived (not read from the
+    exchange or Topstep; config/calendars/SOURCES.md), ascending: re-check them before a read begins."""
+    return calendar_of(root, directory).rule_derived_in(first, last)
+
+
 def unsourced_days(root: str, directory: Path | None = None) -> I32:
     """Trade days upstream marks unsourced (hist era; every reader drops them), ascending."""
     cal = calendar_of(root, directory)
@@ -288,6 +294,6 @@ def must_be_flat_intervals_ns(
 
 __all__ = [
     "GAP_EXIT_LEAD_MIN", "NO_TRADE_DAY", "SESSION_NAMES", "calendar_of", "closed_minutes", "flatten_minute",
-    "group_of", "hist_gap_windows_ns", "must_be_flat_intervals_ns", "open_intervals", "session_window_ns",
-    "trade_days_of", "unsourced_days",
+    "group_of", "hist_gap_windows_ns", "must_be_flat_intervals_ns", "open_intervals", "rule_derived_dates",
+    "session_window_ns", "trade_days_of", "unsourced_days",
 ]  # fmt: skip

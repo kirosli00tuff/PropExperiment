@@ -31,6 +31,7 @@ from pfb.analysis.sizing import load_sizing_plan, sizing_inputs, sizing_table
 from pfb.analysis.spec import SuiteError, SuiteSpec
 from pfb.analysis.stress import cost_stress
 from pfb.analysis.walkforward import FoldError
+from pfb.engine.dayinputs import strategy_bars
 from pfb.engine.run import (
     NS_PER_MINUTE,
     MarketInputs,
@@ -40,7 +41,7 @@ from pfb.engine.run import (
     in_intervals,
     prepare_bars,
 )
-from pfb.engine.strategy import ParamValue, Strategy, make_bars, normalize_signals
+from pfb.engine.strategy import ParamValue, Strategy, normalize_signals
 from pfb.instruments.table import InstrumentTable
 from pfb.metrics import stats
 
@@ -69,6 +70,7 @@ class RunContext:
     instruments: InstrumentTable
     sim: SimOutput
     n_trials: int | None
+    day_rows: pl.DataFrame | None = None  # a DAY_INPUTS strategy's day rows, as simulate got them
 
 
 # ------------------------------------------------------------------------------------ market ----
@@ -188,8 +190,9 @@ def realized_power(ctx: RunContext) -> dict[str, object] | None:
 
 # ------------------------------------------------------------------------------------ sizing ----
 def _stop_ticks(ctx: RunContext, prepared: PreparedBars) -> np.ndarray:
-    """Each trade's stop distance, read at its entry decision bar from one more generate call."""
-    bars = make_bars(prepared.frame)
+    """Each trade's stop distance, read at its entry decision bar from one more generate call (on the bars
+    simulate gave it, the in_<column> day inputs included)."""
+    bars = strategy_bars(prepared.frame, ctx.strategy, ctx.day_rows)
     signals = normalize_signals(ctx.strategy.generate(bars, dict(ctx.params)), len(bars["ts_event"]))
     decision = ctx.sim.trades["entry_bar"].to_numpy().astype(np.int64) - 1
     return np.asarray(signals.stop_ticks, dtype=np.int64)[decision]

@@ -40,7 +40,9 @@ from pfb.dash.hypgen import (
     windows_of,
 )
 from pfb.dash.views import GAIN, LOSS, MUTED
-from pfb.registry.api import read_state
+from pfb.registry.api import code_change, code_change_text, read_state
+from pfb.registry.codehash import code_sha256
+from pfb.registry.confirmkeys import CONFIRM_READ
 
 STATE_KEY = "pfb_run_step"
 FIRMS_REL = "config/firms"
@@ -54,6 +56,9 @@ COMMIT_CONFIRM = "Commit the upload and the hypothesis above to git, with the me
 # dry run reruns by itself once the two files are committed, so no stale result stays on screen.
 NOT_COMMITTED_CODE = "InputNotCommitted"
 NOT_COMMITTED_YET = "expected until the two files are committed; Validate reruns after the commit"
+# a trial whose hypothesis's earlier trials all ran other code is refused (CodeChanged) unless
+# the operator ticks this second box; the child then gets --allow-code-change.
+CODE_CHANGE_CONFIRM = "Run at the changed code: its configurations count again against N and the budget"
 NO_SOURCE = "No ok synthetic run of this strategy with power figures in the ledger: run step 2's check."
 
 
@@ -80,6 +85,19 @@ def synthetic_source(view: LedgerView, strategy_sha256: str) -> PowerSource | No
 
 def is_registered(config: DashConfig, hyp_id: str) -> bool:
     return hyp_id in read_state(config.registry_config()).hypotheses
+
+
+def code_change_note(config: DashConfig, hyp_id: str) -> str | None:
+    """Why a trial of hyp_id would be refused as CodeChanged (its earlier trials all began at
+    another code_sha256), else None."""
+    reg = config.registry_config()
+    code = code_sha256(reg.code_root)
+    state = read_state(reg)
+    earlier = code_change(state, hyp_id, code)
+    if not earlier:
+        return None
+    is_read = state.hypotheses.get(hyp_id, {}).get("kind") == CONFIRM_READ  # as registry.api._is_read
+    return code_change_text(hyp_id, code, earlier, confirmation_read=is_read)
 
 
 def window_label(window: Mapping[str, Any]) -> str:
@@ -252,12 +270,17 @@ def _steps(steps: Sequence[StepResult]) -> None:
 def _confirm(state: StrategyState, session: dict[str, Any], config: DashConfig, n: int) -> None:
     trials = int(session["windows"])
     agreed = st.checkbox(confirm_text(n, trials), key=f"run_confirm:{session['hyp_id']}")
+    note = code_change_note(config, session["hyp_id"])
+    if note is not None:
+        st.warning(note)
+        agreed = st.checkbox(CODE_CHANGE_CONFIRM, key=f"run_code_confirm:{session['hyp_id']}") and agreed
     if not st.button("Register and run", key="run_go", disabled=not agreed):
         return
     registered = is_registered(config, session["hyp_id"])
     with st.status("Running", expanded=True) as status:
         steps = actions.run_trials(state.rel_path, session["rel"], list(range(1, trials + 1)), config=config,
-                                   registered=registered, on_step=status.write)  # fmt: skip
+                                   registered=registered, on_step=status.write,
+                                   allow_code_change=note is not None)  # fmt: skip
         failed = not all(step.ok for step in steps)
         status.update(label="Failed" if failed else "Done", state="error" if failed else "complete")
     session["steps"] = steps

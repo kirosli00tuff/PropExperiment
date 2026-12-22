@@ -23,6 +23,12 @@ TRADES_FILE = "trades.parquet"
 EQUITY_COLUMNS = ("ts_event", "trade_date", "position", "eq_close", "eq_low", "eq_high")
 DAILY_COLUMNS = ("trade_date", "eq_close")
 TRADE_COLUMNS = ("contracts", "entry_ts", "exit_ts", "entry_bar", "exit_bar", "trade_date")
+# The engine stamps a SESSION_END exit at its bar's close, ts_event + 1 minute (pfb.engine.run._trade_frame,
+# by design); every other exit at ts_event of exit_bar. exit_reason is optional here: without it, every
+# exit must equal ts_event.
+EXIT_REASON = "exit_reason"
+SESSION_END = "SESSION_END"
+NS_PER_MINUTE = 60_000_000_000
 DEFAULT_SIDES_PER_DAY = 2  # synthetic days: one round trip of one contract
 SYNTHETIC_FIRST_DAY = "2000-01-03"  # a Monday; synthetic trade dates are consecutive business days
 
@@ -81,7 +87,7 @@ def day_paths_from_run(run_dir: Path, *, contracts_per_mini: int = 1) -> DayPath
     run_dir = Path(run_dir)
     equity = _read(run_dir / EQUITY_FILE, EQUITY_COLUMNS)
     daily = _read(run_dir / DAILY_FILE, DAILY_COLUMNS)
-    trades = _read(run_dir / TRADES_FILE, TRADE_COLUMNS)
+    trades = _read_trades(run_dir / TRADES_FILE)
     ts = equity["ts_event"].to_numpy()
     if ts.shape[0] == 0:
         raise DayPathsError(f"{EQUITY_FILE} has no rows")
@@ -139,6 +145,22 @@ def _check_dates(minute_dates: np.ndarray, day_dates: np.ndarray) -> None:
         raise DayPathsError(f"{EQUITY_FILE} has {extra.size} trade date(s) missing from {DAILY_FILE}")
 
 
+def _read_trades(path: Path) -> pl.DataFrame:
+    """TRADE_COLUMNS of trades.parquet plus close_stamped (Bool: exit_ts is the exit bar's close)."""
+    trades = _read(path, TRADE_COLUMNS)
+    return trades.with_columns(_close_stamped(path, trades.height))
+
+
+def _close_stamped(path: Path, rows: int) -> pl.Series:
+    """True per trade whose exit the engine stamps at the bar's close (exit_reason SESSION_END)."""
+    if EXIT_REASON not in pl.read_parquet_schema(path):
+        return pl.Series("close_stamped", [False] * rows, dtype=pl.Boolean)
+    reasons = pl.read_parquet(path, columns=[EXIT_REASON])[EXIT_REASON]
+    if reasons.dtype != pl.String or reasons.null_count() or reasons.len() != rows:
+        raise DayPathsError(f"{path.name}: column {EXIT_REASON} must be String without nulls")
+    return (reasons == SESSION_END).alias("close_stamped")
+
+
 def _fill_sides(trades: pl.DataFrame, ts: np.ndarray, minute_dates: np.ndarray) -> np.ndarray:
     """Contract sides filled per minute: a trade fills its contracts at entry_bar and again at exit_bar."""
     n = ts.shape[0]
@@ -154,8 +176,11 @@ def _fill_sides(trades: pl.DataFrame, ts: np.ndarray, minute_dates: np.ndarray) 
         raise DayPathsError(f"{TRADES_FILE}: exit_bar before entry_bar")
     if not np.array_equal(ts[entry], trades["entry_ts"].to_numpy()):
         raise DayPathsError(f"{TRADES_FILE}: entry_ts differs from ts_event at entry_bar")
-    if not np.array_equal(ts[exit_], trades["exit_ts"].to_numpy()):
-        raise DayPathsError(f"{TRADES_FILE}: exit_ts differs from ts_event at exit_bar")
+    stamp = ts[exit_] + np.where(trades["close_stamped"].to_numpy(), NS_PER_MINUTE, 0)
+    if not np.array_equal(stamp, trades["exit_ts"].to_numpy()):
+        raise DayPathsError(
+            f"{TRADES_FILE}: exit_ts differs from ts_event at exit_bar (+1 minute for {SESSION_END})"
+        )
     if not np.array_equal(minute_dates[exit_], _yyyymmdd(trades["trade_date"], TRADES_FILE)):
         raise DayPathsError(f"{TRADES_FILE}: trade_date differs from the exit minute's trade date")
     fill = np.zeros(n, dtype=np.int64)

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +27,9 @@ LUCIDFLEX_V1 = FIRMS_DIR / "lucid" / "versions" / "2026-08-31" / "lucidflex_50k.
 SELECT = [FIRMS_DIR / "tradeify" / f"{n}_50k.toml" for n in ("select_flex", "select_daily")]
 GROWTH = FIRMS_DIR / "tradeify" / "growth_50k.toml"
 TOPSTEP = [FIRMS_DIR / "topstep" / f"combine_xfa_{n}_50k.toml" for n in ("standard", "consistency")]
-PLAN_FILES = sorted(FIRMS_DIR.glob("*/*.toml"))
+# The 13 original 50K plan files the pinned figures were taken on; the 100K and 150K files are covered by
+# tests/prop/test_firm_sizes.py.
+PLAN_FILES = sorted(p for p in FIRMS_DIR.glob("*/*.toml") if not re.search(r"_(100|150)k\.toml$", p.name))
 RESET = "funded.funded_reset_cents"
 DLL = "funded.daily_loss_cents"
 CREDIT = "fees.rebill_adds_reset_credit"

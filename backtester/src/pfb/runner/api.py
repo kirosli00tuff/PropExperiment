@@ -7,6 +7,8 @@ preconditions and appends and fsyncs the begin record; (5) the engine runs (a re
 RunPermit built from the receipt); (6) registry finish appends the result record BEFORE anything is printed
 or written; (7) artifacts are written. A crash after begin still counts and leaves the run "open or
 crashed" (G7). Kinds: engine_check (real data, allowlisted), synthetic, and trial (TRIALS.md C6).
+Day inputs: step 1's check joins seeded synthetic day rows; step 2 checks a DAY_INPUTS
+strategy's table before begin for every kind but synthetic, which never reads it (require_day_inputs).
 A gateway refusal (pfb.data GatewayRefusal, PathsConfigError included) raised before begin is re-raised as
 RunRefused: nothing was logged. After begin it is the run's failure: a failed result record, then re-raised.
 The outcome carries the sha256 of the run's two ledger lines (begin_sha256, result_sha256).
@@ -42,6 +44,7 @@ from typing import Any
 from pfb.data.errors import GatewayRefusal
 from pfb.data.guards import real_store_locations
 from pfb.data.paths import DEFAULT_PATHS_TOML
+from pfb.engine.dayinputs import check_strategy_table
 from pfb.engine.strategy import StrategyError, resolve_params
 from pfb.registry.api import (
     LEDGER_REL,
@@ -69,7 +72,7 @@ from pfb.registry.records import (
     SYNTHETIC,
     TRIAL,
 )
-from pfb.runner.deps import DataFiles, RunnerDeps, default_deps
+from pfb.runner.deps import DataFiles, RunnerDeps, default_deps, root_costs_unchecked
 
 RUNNER_KINDS = (ENGINE_CHECK, SYNTHETIC, TRIAL)
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -141,6 +144,7 @@ class Plan:
     # a trial's is its hypothesis's cost.event_costs (no switch sets it); other kinds "off".
     # cost_model stays the base spec ("book", never "book+events"): the engine and the suite wrap it.
     event_costs: str = EVENT_COSTS_OFF
+    confirmation_j: int | None = None  # a member trial of confirmation read j (pfb.runner.confirm)
 
 
 def params_json(params: Mapping[str, Any]) -> str:
@@ -306,6 +310,7 @@ def _execute(kind: str, path: Path, plan: Plan, receipt: Receipt, deps: RunnerDe
         fees=plan.fees,
         cost_model=plan.cost_model,
         event_costs=plan.event_costs,
+        **({} if plan.confirmation_j is None else {"confirmation_j": plan.confirmation_j}),
     )
     result = deps.run_strategy(path, source="real", first=plan.first, last=plan.last, permit=permit, **common)
     read = deps.provenance_files(result)
@@ -477,6 +482,38 @@ def require_event_coverage(plan: Plan, deps: RunnerDeps) -> None:
         raise RunRefused(f"{type(exc).__name__}: {exc}") from exc
 
 
+def require_root_costs(
+    deps: RunnerDeps, fees: str, cost_model: str, event_costs: str, root: str, contracts: int
+) -> None:
+    """The firm's fee row and the cost model's slippage row of root resolve before anything
+    is begun (the engine looks them up only after begin). RunRefused naming firm and root otherwise; no
+    record field, hash or digest changes, and no ledger record is replayed through it."""
+    from pfb.costs.fees import UnknownFeeRoot
+    from pfb.costs.model import CostModelError, UnknownCostRoot
+
+    check = getattr(deps, "root_costs", root_costs_unchecked)  # a duck-typed test fake may not carry it
+    try:
+        check(fees, cost_model, event_costs, root, contracts)
+    except (UnknownFeeRoot, UnknownCostRoot, CostModelError) as exc:
+        raise RunRefused(f"{type(exc).__name__}: firm {fees!r}, root {root!r}: {exc}") from exc
+
+
+def spec_contracts(spec: Any) -> int:
+    """The SPEC's contracts (an int >= 1 on a loaded strategy); 1 for a spec without one (test fakes)."""
+    contracts = getattr(spec, "contracts", 1)
+    return contracts if isinstance(contracts, int) and not isinstance(contracts, bool) else 1
+
+
+def require_day_inputs(kind: str, strategy: Any, deps: RunnerDeps) -> None:
+    """Before any begin, a DAY_INPUTS strategy's table must pass its checks (pinned sha256, the
+    file under deps.day_inputs_root(), the sha256 of its bytes, the schema; pfb.engine.dayinputs), each a
+    named refusal (a DayInputsError) with nothing appended. A synthetic run never reads the table: the engine
+    joins the look-ahead check's seeded synthetic rows instead."""
+    if kind == SYNTHETIC:
+        return
+    check_strategy_table(strategy, deps.day_inputs_root)
+
+
 def prepare(
     kind: str,
     path: Path,
@@ -486,7 +523,8 @@ def prepare(
     deps: RunnerDeps | None,
 ) -> tuple[RunnerDeps, RegistryConfig, Plan, RunRequest]:
     """Steps 1-2 (nothing is logged): a gateway refusal here is a RunRefused. The seed is resolved first
-    (run_seed), so a trial's SeedMismatch comes before step 1."""
+    (run_seed), so a trial's SeedMismatch comes before step 1. A day-input table refusal is raised as its
+    own DayInputsError (require_day_inputs)."""
     try:
         deps = deps or default_deps()
         config = deps.registry_config()
@@ -497,7 +535,19 @@ def prepare(
             _plan(kind, strategy, resolved, args, deps, config), lookahead_warnings=warnings, seed=used
         )
         require_event_coverage(plan, deps)
-        return deps, config, plan, _request(kind, strategy, path, plan, deps)
+        require_day_inputs(kind, strategy, deps)
+        require_root_costs(  # before any begin, a confirmation read's begin included
+            deps, plan.fees, plan.cost_model, plan.event_costs, plan.root, spec_contracts(strategy.spec)
+        )
+        if plan.confirmation_j is not None:  # begin the read, then its files under the grant
+            from pfb.runner.confirm import open_confirmation
+
+            plan = open_confirmation(plan, config, deps)
+        request = replace(
+            _request(kind, strategy, path, plan, deps),
+            allow_code_change=bool(args.get("allow_code_change", False)),
+        )
+        return deps, config, plan, request
     except GatewayRefusal as exc:
         raise RunRefused(f"{type(exc).__name__}: {exc}") from exc
 
@@ -570,6 +620,7 @@ def run_args(
     hypothesis_path: Path | None = None,
     window: int | None = None,
     suite: Any = None,
+    allow_code_change: bool = False,
 ) -> dict[str, Any]:
     return {
         "check_id": check_id,
@@ -582,6 +633,7 @@ def run_args(
         "window": window,
         "suite": suite,
         "allow_neighbourhood": False,
+        "allow_code_change": allow_code_change,
     }
 
 
@@ -602,19 +654,22 @@ def run(
     hypothesis_path: Path | None = None,
     window: int | None = None,
     suite: Any = None,
+    allow_code_change: bool = False,
 ) -> RunOutcome:
     """Run one strategy and log it: a begin record before the engine, a result record before any output.
 
     A trial names its hypothesis file; window is the 1-based index of its [[window]] (needed only when it
     declares more than one); fees, cost_model, suite and seed, when given, must equal the hypothesis's (its
     seed is lookahead_seed). A trial whose hypothesis declares neighbourhood = true is run through
-    run_with_neighbours (pfb.runner.neighbours). Another kind runs at seed, DEFAULT_SEED when None."""
+    run_with_neighbours (pfb.runner.neighbours). Another kind runs at seed, DEFAULT_SEED when None.
+    allow_code_change begins a trial although every earlier trial of its hypothesis began at another
+    code_sha256."""
     if kind not in RUNNER_KINDS:
         raise RunRefused(f"kind {kind!r} is not one of {list(RUNNER_KINDS)}")
     path = Path(strategy_path).resolve()
     args = run_args(
         check_id=check_id, root=root, first=first, last=last, fees=fees, cost_model=cost_model,
-        hypothesis_path=hypothesis_path, window=window, suite=suite,
+        hypothesis_path=hypothesis_path, window=window, suite=suite, allow_code_change=allow_code_change,
     )  # fmt: skip
     prepared = prepare(kind, path, args, params, seed, deps)
     return execute_planned(kind, path, prepared, seed, runs_dir)

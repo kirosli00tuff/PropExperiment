@@ -1,8 +1,10 @@
-name: CI
+name: backtester
 
 on:
   push:
+    paths: ["backtester/**", ".github/workflows/backtester.yml"]
   pull_request:
+    paths: ["backtester/**", ".github/workflows/backtester.yml"]
 
 permissions:
   contents: read
@@ -11,13 +13,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backtester
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
         with:
-          python-version-file: ".python-version"
+          python-version-file: "backtester/.python-version"
 
       - name: Install
         run: uv sync --frozen

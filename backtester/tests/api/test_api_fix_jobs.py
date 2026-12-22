@@ -1,5 +1,6 @@
 """Job side: a cancel signals only the job's own pfb child, never another
-session-leader child of the server such as the browser; SIGHUP cancels the job before the server exits; the trial job's guard stops before a child when N moved or a file changed; a job stopped
+session-leader child of the server such as the browser; SIGHUP cancels the job before the server
+exits; the trial job's guard stops before a child when N moved or a file changed; a job stopped
 between steps keeps its finished step rows. Children are `sleep`s; no pfb CLI child, no trial, no real
 ledger."""
 

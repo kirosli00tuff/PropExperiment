@@ -45,5 +45,5 @@ The prompts and logs of the stages since 13 November are not published.
 
 ## 4. Approval before publishing
 
-Nothing is pushed to this public repository until I approve the push. Before that, an AI session reads the stage's report and
-the changed pages, and scans look for keys and private data.
+Nothing is pushed to this public repository until I approve the push. In nearly every case I also check the code myself.
+Before that, an AI session reads the stage's report and the changed pages, and scans look for keys and private data.

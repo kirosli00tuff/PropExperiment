@@ -82,6 +82,8 @@ The ledger in `backtester/` starts empty. The real one is private, and
 
 ## License
 
-`backtester/` is under the MIT license ([LICENSE](backtester/LICENSE)). The rest of the repository has no license yet.
+This repository is under the MIT license ([LICENSE](LICENSE)). `backtester/` keeps its own copy
+([LICENSE](backtester/LICENSE)). Packages bundled with its web app, and passages quoted from other people's work, stay under
+their own terms.
 
 Nothing here is investment advice.
